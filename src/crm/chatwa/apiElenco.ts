@@ -36,6 +36,6 @@ export function useApiElenco(api: ChatWaApi): ChatWaApi {
         : undefined,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo quello che l'elenco mostra (vedi sopra)
-    [api.chats, api.filtri, api.ricerca, api.caricamento, api.attiva, conBlocco],
+    [api.chats, api.filtri, api.ricerca, api.frasi, api.caricamento, api.attiva, conBlocco],
   );
 }

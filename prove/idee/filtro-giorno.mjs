@@ -488,7 +488,7 @@ export function proveFiltroGiorno(mod, { c, gruppo, radice }) {
     c("senza la correzione, il numero della fila (tutte e tre) sarebbe diverso da quello della sezione", true, numeroFilaSenzaCorrezione !== numeroSezione);
     //  Nel sorgente: la base passata a `contaGiorno` è filtrata con `combaciaRicerca(c, ricerca)`,
     //  la stessa funzione e lo stesso `ricerca` che filtrano `trovate` (riga 257).
-    c("ElencoChat applica combaciaRicerca alla base dei numeri della fila", true, /\)\.filter\(\(c\) => combaciaRicerca\(c, ricerca\)\)/.test(elencoSrc));
+    c("ElencoChat applica combaciaRicerca alla base dei numeri della fila", true, /\)\.filter\(\(c\) => combaciaRicerca\(c, ricerca, frasi\)\)/.test(elencoSrc));
   }
 
   gruppo("FILTRO GIORNO: LE SEZIONI RAGGRUPPATE HANNO L'ARIA-LABEL DELLA VISTA PIATTA (revisione 17/11/2026)");

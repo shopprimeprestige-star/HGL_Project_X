@@ -15,6 +15,7 @@ import {
   LockOpen,
   Phone,
   Pin,
+  Search,
   Star,
   Undo2,
   UserPlus,
@@ -34,6 +35,7 @@ import { corpoLeggibile } from "@/crm/testo-modello";
 import { TemperaturaRiga } from "@/crm/Temperatura";
 import { mostraTemperatura } from "@/crm/temperatura-lead";
 import { anteprimaRiga, type Spunte } from "./anteprima-riga";
+import type { FraseTrovata } from "./cercaMessaggi";
 import { IconaMedia } from "./IconaMedia";
 import { attesaInChiaro, ultimoDellaChat } from "./stato";
 import { ritornoInChat } from "./ritorno";
@@ -147,6 +149,9 @@ interface RigaChatProps {
   /** Col filtro per giorno acceso (09/11/2026): la data che ha deciso, quando la riga non la mostra già
    *  («Consulenza ven 13 nov»). L'ultimo messaggio e il ricontatto hanno già la loro. */
   giornoUsato?: string;
+  /** Cercando (30/11/2026): il messaggio della chat che contiene la frase. Prende il posto
+   *  dell'anteprima, come su WhatsApp. */
+  frase?: FraseTrovata;
 }
 
 /** Una chat nell'elenco. La riga è un solo bottone; «Crea scheda» sta
@@ -175,6 +180,7 @@ function RigaChatBase({
   onPriorita,
   prioritario = false,
   giornoUsato,
+  frase,
 }: RigaChatProps) {
   //  Con la finestra CHIUSA il bollino con l'icona di WhatsApp c'è in ogni
   //  elenco (richiesta del 29/10/2026: «ogni volta che la finestra è chiusa»);
@@ -298,7 +304,7 @@ function RigaChatBase({
   //  `temperatura` dice solo se c'è la riga del numero; il pallino lo decide TemperaturaRiga.
   const temperatura = !!c.lead && mostraTemperatura(c.lead.data.stato);
   const nessunMessaggio = a.nessunMessaggio;
-  const rigaAnteprima = a.testo !== "" || nessunMessaggio;
+  const rigaAnteprima = !!frase || a.testo !== "" || nessunMessaggio;
 
   return (
     <li
@@ -444,18 +450,32 @@ function RigaChatBase({
                   i puntini, su una riga. Se è del cliente, niente prefisso; da leggere =
                   grassetto scuro. */}
               <span className="flex min-w-0 flex-1 items-center gap-1 text-[13px] leading-[18px] text-muted-foreground md:text-[12px] md:leading-4">
-                {a.mio && (
-                  <span className="inline-flex shrink-0 items-center gap-1">
-                    {a.spunte && <SpunteRiga stato={a.spunte} />}
-                    <span className="font-medium">Tu:</span>
-                  </span>
+                {frase ? (
+                  //  Cercando: il messaggio che contiene la frase, non l'ultimo (30/11/2026).
+                  <>
+                    <Search className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
+                    {frase.mio && <span className="shrink-0 font-medium">Tu:</span>}
+                    <span className="min-w-0 truncate text-foreground">{frase.testo}</span>
+                  </>
+                ) : (
+                  <>
+                    {a.mio && (
+                      <span className="inline-flex shrink-0 items-center gap-1">
+                        {a.spunte && <SpunteRiga stato={a.spunte} />}
+                        <span className="font-medium">Tu:</span>
+                      </span>
+                    )}
+                    {a.media && <IconaMedia tipo={a.media} className="shrink-0" />}
+                    <span
+                      className={cn(
+                        "min-w-0 truncate",
+                        a.nonLetto && "font-semibold text-foreground",
+                      )}
+                    >
+                      {nessunMessaggio ? "Nessun messaggio" : a.testo}
+                    </span>
+                  </>
                 )}
-                {a.media && <IconaMedia tipo={a.media} className="shrink-0" />}
-                <span
-                  className={cn("min-w-0 truncate", a.nonLetto && "font-semibold text-foreground")}
-                >
-                  {nessunMessaggio ? "Nessun messaggio" : a.testo}
-                </span>
               </span>
             </span>
           )}

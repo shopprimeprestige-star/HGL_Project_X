@@ -139,6 +139,8 @@ export interface ChatWaApi {
   setFiltri: (f: FiltriChat) => void;
   ricerca: string;
   setRicerca: (q: string) => void;
+  /** Le chat in cui la frase cercata sta dentro un messaggio (30/11/2026, cercaMessaggi.ts). */
+  frasi?: import("./cercaMessaggi").FrasiTrovate;
   /** La chat aperta, o `null`. */
   attiva: ChatItem | null;
   /** Apre una chat (per telefono E.164 oggi; T11 la trasforma in navigazione per id). */

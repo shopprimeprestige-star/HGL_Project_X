@@ -48,6 +48,7 @@ import { proveScatolaNera } from "./idee/scatola-nera.mjs";
 import { proveAnteprimaPreventivoCliente } from "./idee/anteprima-preventivo-cliente.mjs";
 import { provePerOraNo } from "./idee/per-ora-no.mjs";
 import { proveFiltriChat, proveSconosciutiDaChiamare } from "./idee/filtri-chat.mjs";
+import { proveCercaMessaggi } from "./idee/cerca-messaggi.mjs";
 import { proveLandingInvisibleDerm } from "./idee/landing-invisible-derm.mjs";
 import { proveRicontatti } from "./idee/ricontatti.mjs";
 import { proveFiltroGiorno } from "./idee/filtro-giorno.mjs";
@@ -689,6 +690,8 @@ const MODULI = [
   "chatwa/stato",
   "chatwa/menuDaRispondere",
   "chatwa/cercaChat",
+  //  La ricerca dentro i messaggi (30/11/2026): prove in prove/idee/cerca-messaggi.mjs.
+  "chatwa/cercaMessaggi",
   //  Un filtro per ogni stato del lead + WhatsApp nativo sempre (commessa 2026-10-30-filtri-stati-wa):
   //   prove in prove/manychat/chat-per-stato.mjs.
   "chatwa/perStato",
@@ -21079,7 +21082,7 @@ function proveDiWhatsappTemperaturaConsulente() {
   c("il filtro del consulente vale per tutte le sezioni", true,
     //  30/10/2026: il consulente è un gruppo dei filtri, composto in E con gli altri in `passaFiltri`: tutti i riquadri
     //   (Da rispondere, Altre chat, Finestra in chiusura) partono da `trovate`.
-    /const trovate = api\.chats\.filter\(\(c\) => passa\(c\) && combaciaRicerca\(c, ricerca\)\)/.test(elenco) && /const inAttesa = perStelle\(fuoriScadenza\.filter/.test(elenco) && /const altre = perStelle\(fuoriScadenza\.filter/.test(elenco));
+    /const trovate = api\.chats\.filter\(\(c\) => passa\(c\) && combaciaRicerca\(c, ricerca, frasi\)\)/.test(elenco) && /const inAttesa = perStelle\(fuoriScadenza\.filter/.test(elenco) && /const altre = perStelle\(fuoriScadenza\.filter/.test(elenco));
   c("il consulente scelto resta fra le opzioni anche senza chat", true, /conChat\.has\(x\.id\) \|\| x\.id === consulente/.test(elenco));
   //  30/10/2026: il messaggio «Nessun cliente di questo consulente aspetta una risposta» è sostituito dal generico
   //   «Nessuna con questi filtri» (il consulente è uno dei filtri accesi, con la sua etichetta ✕); «altri M in attesa» → «altre M non di questo consulente».
@@ -21727,6 +21730,7 @@ proveAnteprimaPreventivoCliente({ c, gruppo, radice });
 provePerOraNo(mod, { c, gruppo, radice });
 proveDelPrimoContattoTreFasce();
 proveFiltriChat(mod, { c, gruppo, radice });
+proveCercaMessaggi(mod, { c, gruppo, radice });
 proveRicontatti(mod, { c, gruppo, radice });
 proveRisentire(mod, { c, gruppo, radice });
 proveFiltroGiorno(mod, { c, gruppo, radice });
