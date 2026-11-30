@@ -79,6 +79,12 @@ import { patchChiamata } from "@/crm/chiamate";
 import type { SceltaOrario } from "@/crm/QuickStatusDialog";
 //  Con l'alias `@` (come gli altri moduli di rete) perché la prova della pagina lo sostituisce con uno finto.
 import { useInvioPonte } from "@/crm/chatwa/usaInvioPonte";
+import {
+  frasiPerChat,
+  MAX_MESSAGGI_TROVATI,
+  schemaRicerca,
+  type FrasiTrovate,
+} from "./cercaMessaggi";
 
 function digitsOnly(s: string): string {
   return (s || "").replace(/\D/g, "");
@@ -94,6 +100,7 @@ interface Query extends PromiseLike<Esito> {
   eq(colonna: string, valore: string): Query;
   in(colonna: string, valori: string[]): Query;
   gte(colonna: string, valore: string): Query;
+  ilike(colonna: string, schema: string): Query;
   is(colonna: string, valore: null): Query;
   range(da: number, a: number): Query;
   or(condizioni: string): Query;
@@ -184,12 +191,54 @@ export interface OpzioniChatWa {
   apriStatoRapido: (lead: Lead, stato: LeadStatus, scelta?: SceltaOrario) => void;
 }
 
+/** ── LA FRASE CERCATA DENTRO I MESSAGGI (30/11/2026, vedi cercaMessaggi.ts) ─────────────────
+ *  Da 3 lettere, 350 ms dopo l'ultimo tasto, si leggono dal database i messaggi dell'utente che
+ *  contengono la frase (tutti, non solo quelli in pagina). Una risposta arrivata dopo che la frase è
+ *  cambiata si butta. Senza le colonne dei doppioni (migrazione non applicata) si ripiega su tutti. */
+function useRicercaMessaggi(userId: string | undefined, ricerca: string): FrasiTrovate {
+  const [frasi, setFrasi] = useState<FrasiTrovate>(() => new Map());
+  const giro = useRef(0);
+  useEffect(() => {
+    const mio = ++giro.current;
+    const schema = schemaRicerca(ricerca);
+    if (!userId || !schema) {
+      setFrasi((f) => (f.size ? new Map() : f));
+      return;
+    }
+    const t = setTimeout(() => {
+      const base = () =>
+        tabella("whatsapp_messages")
+          .select("direction,from_number,to_number,body,created_at")
+          .eq("user_id", userId)
+          .ilike("body", schema);
+      const ordina = (q: Query) =>
+        q.order("created_at", { ascending: false }).limit(MAX_MESSAGGI_TROVATI);
+      void (async () => {
+        try {
+          let r = await ordina(base().is("duplicato_di", null).is("eliminato_il", null));
+          if (r.error && mancaColonna(r.error)) r = await ordina(base());
+          if (mio !== giro.current) return;
+          //  Errore: resta la ricerca per nome e numero (niente nei log: ci sarebbe la frase).
+          if (r.error) return;
+          const righe = (r.data as Parameters<typeof frasiPerChat>[0] | null) ?? [];
+          setFrasi(frasiPerChat(righe, ricerca));
+        } catch {
+          /* rete giù: resta la ricerca per nome e numero */
+        }
+      })();
+    }, 350);
+    return () => clearTimeout(t);
+  }, [userId, ricerca]);
+  return frasi;
+}
+
 export function useChatWa(opz: OpzioniChatWa): ChatWaApi {
   const { user } = useAuth();
   const { leads, updateLead, createLead, consultants, loading: crmInCaricamento } = useCRM();
   //  I filtri a gruppi (30/10/2026): stato e memoria in useFiltriChat, regole in filtri.ts.
   const { filtri, setFiltri } = useFiltriChat(user?.id);
   const [ricerca, setRicerca] = useState("");
+  const frasi = useRicercaMessaggi(user?.id, ricerca);
   const [activePhone, setActivePhone] = useState<string | null>(null);
   const [bozza, setBozza] = useState("");
   const [messages, setMessages] = useState<WaMessageRow[]>([]);
@@ -733,9 +782,11 @@ export function useChatWa(opz: OpzioniChatWa): ChatWaApi {
   const visibili = useMemo(
     () =>
       chats.filter(
-        (c) => passaFiltri(c, { ...filtri, stelle: false }, () => 0) && combaciaRicerca(c, ricerca),
+        (c) =>
+          passaFiltri(c, { ...filtri, stelle: false }, () => 0) &&
+          combaciaRicerca(c, ricerca, frasi),
       ),
-    [chats, filtri, ricerca],
+    [chats, filtri, ricerca, frasi],
   );
 
   const attiva = useMemo<ChatItem | null>(() => {
@@ -1276,6 +1327,7 @@ export function useChatWa(opz: OpzioniChatWa): ChatWaApi {
     setFiltri,
     ricerca,
     setRicerca,
+    frasi,
     attiva,
     //  Un uuid è l'id di un contatto (T11 apre con `?chat=`), altrimenti è un telefono.
     apri: (chatIdOPhone: string) =>

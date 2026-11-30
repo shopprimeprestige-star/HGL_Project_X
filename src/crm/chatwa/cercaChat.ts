@@ -11,10 +11,16 @@ export interface ChatCercabile {
   contact?: { display_name?: string | null } | null;
 }
 
-/** La chat combacia con la ricerca? Ricerca vuota = sì. Maiuscole e spazi ai bordi non contano. */
-export function combaciaRicerca(c: ChatCercabile, ricerca: string): boolean {
+/** La chat combacia con la ricerca? Ricerca vuota = sì. Maiuscole e spazi ai bordi non contano.
+ *  `nelleChat` (30/11/2026): le chat in cui la frase sta dentro un messaggio (cercaMessaggi.ts). */
+export function combaciaRicerca(
+  c: ChatCercabile,
+  ricerca: string,
+  nelleChat?: ReadonlyMap<string, unknown>,
+): boolean {
   const q = ricerca.trim().toLowerCase();
   if (!q) return true;
+  if (nelleChat?.has(c.phone)) return true;
   const nomeScheda = `${c.lead?.data.nome ?? ""} ${c.lead?.data.cognome ?? ""}`.toLowerCase();
   //  Il numero si trova anche scritto come lo si legge («+39 333 000 1234»): si confrontano le cifre.
   const cifreQ = q.replace(/\D/g, "");

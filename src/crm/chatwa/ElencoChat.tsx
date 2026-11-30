@@ -179,6 +179,7 @@ function ElencoChatBase({ api, onCreaScheda: creaSchedaProp }: ElencoChatProps) 
     setFiltri: salvaFiltri,
     ricerca,
     setRicerca,
+    frasi,
     caricamento,
     attiva,
   } = api;
@@ -263,7 +264,7 @@ function ElencoChatBase({ api, onCreaScheda: creaSchedaProp }: ElencoChatProps) 
   };
 
   // I riquadri obbediscono a ricerca e filtri. «Una chat una volta sola»: sotto.
-  const trovate = api.chats.filter((c) => passa(c) && combaciaRicerca(c, ricerca));
+  const trovate = api.chats.filter((c) => passa(c) && combaciaRicerca(c, ricerca, frasi));
   //  Nelle code gli acconti salgono DENTRO la sezione (30/10/2026), prima delle stelle; con «Con stelle»
   //  acceso l'ordine resta quello delle stelle, che è ciò che si sta cercando.
   const perStelle = (righe: ChatItem[]) =>
@@ -323,7 +324,7 @@ function ElencoChatBase({ api, onCreaScheda: creaSchedaProp }: ElencoChatProps) 
         (c) =>
           c.daRispondere?.attesa &&
           !inScadenzaTel.has(c.phone) &&
-          combaciaRicerca(c, ricerca) &&
+          combaciaRicerca(c, ricerca, frasi) &&
           passaFiltri(c, { ...filtri, consulente: "" }, stelleDi, adessoData),
       ).length - inAttesa.length
     : 0;
@@ -600,6 +601,7 @@ function ElencoChatBase({ api, onCreaScheda: creaSchedaProp }: ElencoChatProps) 
     <RigaChat
       comeWhatsapp={tutte}
       giornoUsato={(filtri.giorno && giornoUsatoSullaRiga(c, filtri)) || undefined}
+      frase={cercando ? frasi?.get(c.phone) : undefined}
       risentire={filtri.ricontatti}
       nascosto={nascosto}
       onNascondi={filtri.ricontatti && c.lead ? () => void nascondi(c, !nascosto) : undefined}
@@ -775,8 +777,8 @@ function ElencoChatBase({ api, onCreaScheda: creaSchedaProp }: ElencoChatProps) 
             type="search"
             value={ricerca}
             onChange={(e) => setRicerca(e.target.value)}
-            placeholder="Cerca nome o numero…"
-            aria-label="Cerca nome o numero"
+            placeholder="Cerca nome, numero o frase…"
+            aria-label="Cerca nome, numero o una frase nei messaggi"
             className="h-11 bg-background pl-9 text-base focus-visible:ring-2 focus-visible:ring-primary md:text-base lg:pointer-fine:h-8 lg:pointer-fine:pl-8 lg:pointer-fine:text-[13px]"
           />
         </div>
@@ -956,7 +958,7 @@ function ElencoChatBase({ api, onCreaScheda: creaSchedaProp }: ElencoChatProps) 
                     //  chat di quel chip, come l'elenco (`chatDaChiamare(…, sottoAttivo)`).
                     delSottofiltro(api.chats, sottoAttivo)
                   : api.chats
-              ).filter((c) => combaciaRicerca(c, ricerca)),
+              ).filter((c) => combaciaRicerca(c, ricerca, frasi)),
               filtri,
               stelleDi,
               adessoData,
