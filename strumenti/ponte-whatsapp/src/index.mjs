@@ -453,7 +453,7 @@ async function main() {
   if (!senzaInvio) revoche = creaRevoche({ url, token, registro });
 
   const col = creaCollegamento({
-    baileys: { makeWASocket: baileys.makeWASocket ?? baileys.default, useMultiFileAuthState: baileys.useMultiFileAuthState, Browsers: baileys.Browsers },
+    baileys: { makeWASocket: baileys.makeWASocket ?? baileys.default, useMultiFileAuthState: baileys.useMultiFileAuthState, Browsers: baileys.Browsers, fetchLatestWaWebVersion: baileys.fetchLatestWaWebVersion },
     percorsi: { auth: P.auth, lid: P.lid },
     fila,
     immagini,
