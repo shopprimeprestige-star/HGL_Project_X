@@ -41,6 +41,8 @@ export interface AvvisoPonte {
   mostra: boolean;
   gravita: GravitaPonte;
   frase: string;
+  /** La scatola nera (la aggiunge `useStatoPonte`; `avvisoPonte` non la mette). */
+  scatola?: VoceScatola[];
 }
 
 const NIENTE: AvvisoPonte = { mostra: false, gravita: "nessuna", frase: "" };
@@ -53,6 +55,54 @@ export function durata(ms: number): string {
   if (ore < 24) return `${ore} ${ore === 1 ? "ora" : "ore"}`;
   const giorni = Math.floor(ore / 24);
   return `${giorni} ${giorni === 1 ? "giorno" : "giorni"}`;
+}
+
+/** Cosa vuol dire il codice di chiusura di WhatsApp, in parole semplici (codici di Baileys). */
+export function spiegaCodice(codice: number): string {
+  const frasi: Record<number, string> = {
+    401: "codice 401: il collegamento è stato tolto dal telefono",
+    403: "codice 403: WhatsApp ha bloccato l'accesso",
+    405: "codice 405: WhatsApp non accetta il collegamento",
+    408: "codice 408: WhatsApp non ha risposto in tempo",
+    428: "codice 428: WhatsApp ha chiuso la connessione",
+    440: "codice 440: WhatsApp è stato collegato su un altro computer",
+    500: "codice 500: la sessione sul Mac è rovinata",
+    503: "codice 503: WhatsApp non è disponibile",
+    515: "codice 515: WhatsApp chiede di ricollegarsi",
+  };
+  return frasi[codice] ?? (codice > 0 ? `codice ${codice}` : "nessuna risposta");
+}
+
+/** Una riga della scatola nera: un'etichetta e il valore, già in parole. */
+export interface VoceScatola {
+  etichetta: string;
+  valore: string;
+}
+
+/** La scatola nera del ponte: lo stato in chiaro, per capire cosa succede senza aprire il Mac.
+ *  Legge solo stato, battito e i contatori `sc_*`, `invii_*` (nessun dato dei clienti). */
+export function scatolaNera(riga: RigaStatoPonte | null, adesso: Date): VoceScatola[] {
+  if (!riga) return [];
+  const ora = adesso.getTime();
+  const k = riga.contatori ?? {};
+  const n = (x: unknown) => (Number.isFinite(Number(x)) ? Number(x) : 0);
+  const quando = (ms: number) =>
+    new Date(ms).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const fa = (ms: number) => (Number.isFinite(ms) && ms > 0 && ora >= ms ? `${quando(ms)} (${durata(ora - ms)} fa)` : "—");
+  const voci: VoceScatola[] = [
+    { etichetta: "Stato", valore: riga.stato.replace(/_/g, " ") },
+    { etichetta: "Ultimo segnale dal Mac", valore: fa(Date.parse(riga.aggiornato_il)) },
+  ];
+  if (n(k.sc_scollegato_s) > 0) voci.push({ etichetta: "Staccato da WhatsApp dal", valore: fa(n(k.sc_scollegato_s) * 1000) });
+  if (n(k.sc_chiusura_s) > 0) {
+    voci.push({ etichetta: "Ultimo errore di WhatsApp", valore: `${spiegaCodice(n(k.sc_codice))}, ${fa(n(k.sc_chiusura_s) * 1000)}` });
+  }
+  if ("sc_tentativi" in k) voci.push({ etichetta: "Tentativi falliti di fila", valore: String(n(k.sc_tentativi)) });
+  if ("sc_chiusure_ora" in k) voci.push({ etichetta: "Cadute nell'ultima ora", valore: String(n(k.sc_chiusure_ora)) });
+  if ("invii_ok" in k || "invii_ko" in k) {
+    voci.push({ etichetta: "Invii dal CRM", valore: `${n(k.invii_ok)} partiti, ${n(k.invii_ko)} non partiti` });
+  }
+  return voci;
 }
 
 const eStatoNoto = (s: string): s is StatoPonteWa => (STATI_PONTE as readonly string[]).includes(s);
@@ -112,12 +162,26 @@ export function avvisoPonte(riga: RigaStatoPonte | null, adesso: Date): AvvisoPo
         frase:
           "WhatsApp è stato collegato altrove e il ponte aspetta prima di riprovare. Se non riparte da solo, controlla i Dispositivi collegati sul telefono.",
       };
-    case "rete_assente":
+    case "rete_assente": {
+      //  Scatola nera (01/12/2026): con il codice di WhatsApp si dice la causa vera. Prima
+      //  qui c'era sempre «il Mac non ha internet», anche quando WhatsApp rifiutava (405).
+      const k = riga.contatori ?? {};
+      const codice = Number(k.sc_codice) || 0;
+      const dal = Number(k.sc_scollegato_s) || 0;
+      const da = dal > 0 && ora > dal * 1000 ? ` da ${durata(ora - dal * 1000)}` : "";
+      if (codice > 0 && codice !== 408) {
+        return {
+          mostra: true,
+          gravita: "grave",
+          frase: `WhatsApp rifiuta il collegamento del ponte${da} (${spiegaCodice(codice)}): i messaggi non arrivano qui e non partono. Il ponte riprova da solo.`,
+        };
+      }
       return {
         mostra: true,
         gravita: "attenzione",
-        frase: "Il Mac non ha internet: il ponte riparte da solo appena torna la connessione.",
+        frase: `Il ponte non riesce a raggiungere WhatsApp${da}: controlla internet sul Mac. Riparte da solo appena torna la connessione.`,
       };
+    }
     case "coda_piena":
       return {
         mostra: true,

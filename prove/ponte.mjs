@@ -72,7 +72,7 @@ function campi(sorgente, nome) {
 function proveDelloScheletro(mod, { c, gruppo, radice }) {
   gruppo("PONTE WHATSAPP · LO SCHELETRO (compito T0)");
   const T = mod["ponte/tipi"];
-  c("i limiti del §b", { corpoByte: 262144, messaggi: 200, messaggiStorico: 50, testo: 4000, nome: 80, id: 128, nomi: 200, numeri: 200, chiaviContatori: 22, tsOltreMinuti: 10, tokenMinimo: 32 }, T.LIMITI);
+  c("i limiti del §b", { corpoByte: 262144, messaggi: 200, messaggiStorico: 50, testo: 4000, nome: 80, id: 128, nomi: 200, numeri: 200, chiaviContatori: 28, tsOltreMinuti: 10, tokenMinimo: 32 }, T.LIMITI);
   c(
     "finestre e soglie del §c",
     [180, 120, 1000, 60, 7, 1230768000, 1200, "baileys", 1],

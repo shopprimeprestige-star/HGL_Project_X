@@ -53,7 +53,7 @@ export const LIMITI = {
   /** numeri di una richiesta `noti` (la cache del ponte, p3 30/10) */
   numeri: 200,
   /** chiavi di `storico` e di `contatori` nel battito, dopo la ripulitura */
-  chiaviContatori: 22,
+  chiaviContatori: 28,
   /** `ts` accettato fino ad adesso + 10 minuti */
   tsOltreMinuti: 10,
   /** caratteri minimi di `PONTE_WA_TOKEN`: sotto, 503 `non_configurato` */
@@ -178,7 +178,7 @@ export interface BattitoPonte {
  *  scrive in `ponte_wa_stato` (T4). Ripulitura (§b3): `stato` fuori lista →
  *  `errore`; in `storico` e `contatori` solo numeri finiti (un booleano vale
  *  1 o 0, il resto si scarta), chiavi di sole lettere minuscole e `_`, al più
- *  `LIMITI.chiaviContatori` ciascuno (22: i 20 del Mac, con invii e cache,
+ *  `LIMITI.chiaviContatori` ciascuno (28: i 25 del Mac, con invii, cache e scatola nera,
  *  più `in_coda` e `scartati`); `in_coda` e `scartati` finiscono dentro
  *  `contatori`; date non valide → null; `versione` al più 40 caratteri. */
 export interface BattitoPulito {

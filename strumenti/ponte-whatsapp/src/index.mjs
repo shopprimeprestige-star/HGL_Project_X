@@ -174,8 +174,8 @@ export function contiImmagini(c) {
 
 /** Il battito (`BattitoPonte`, §b3) da stato del collegamento e fila: solo
  *  parole della lista chiusa, date ISO e numeri. Il QR non c'è mai.
- *  `contatori` resta entro 20 chiavi: il CRM ne tiene 22 con `in_coda` e
- *  `scartati`. `invii` = `{ invii_attivi, invii_ok, invii_ko }` di `invio.mjs`
+ *  `contatori` resta entro 25 chiavi (5 della scatola nera `sc_*` per prime): il CRM ne
+ *  tiene 28 con `in_coda` e `scartati`. `invii` = `{ invii_attivi, invii_ok, invii_ko }` di `invio.mjs`
  *  (assente = ponte senza invii: tre zeri). `cache`: `{ numeri, promossi, errori }`
  *  della cache sul Mac (p3), 0 se manca. Il dettaglio va in `diagnosi`
  *  (stato.json e log; la rotta del CRM non lo legge e non lo salva). */
@@ -195,6 +195,12 @@ export function corpoBattito(ist, fc, { erroreServer = false, invii = {}, cache 
     in_coda: numero(fc.in_coda),
     scartati: numero(fc.scartati),
     contatori: {
+      //  Prima di tutto la scatola nera: se il CRM taglia le chiavi, queste restano.
+      sc_codice: numero(ist.scatola?.codice),
+      sc_chiusura_s: numero(ist.scatola?.chiusura_s),
+      sc_scollegato_s: numero(ist.scatola?.scollegato_s),
+      sc_tentativi: numero(ist.scatola?.tentativi),
+      sc_chiusure_ora: numero(ist.scatola?.chiusure_ora),
       lotti_storico: numero(fc.lotti_storico),
       lotti_vivo: numero(fc.lotti_vivo),
       non_noti_scaduti: numero(fc.non_noti_scaduti),
