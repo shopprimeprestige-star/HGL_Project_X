@@ -542,6 +542,10 @@ export async function provePonteServizioGuardie(_mod, { c, gruppo, radice }) {
     await s3.emetti("connection.update", { connection: "close", lastDisconnect: { error: { output: { statusCode: 408 } } } });
     c("seconda chiusura di rete → 15 s", 15_000, timer.at(-1).ms);
     //  Scatola nera (01/12/2026): ultimo codice, tentativi di fila, cadute nell'ultima ora, da quando è staccato.
+    //  Guasto del 01/12/2026: index.mjs non passava fetchLatestWaWebVersion, il ponte usava la versione
+    //  di WhatsApp dentro Baileys e WhatsApp, ritirata quella, rispondeva 405 a ogni collegamento.
+    const sorgenteIndice = readFileSync(new URL("../../strumenti/ponte-whatsapp/src/index.mjs", import.meta.url), "utf8");
+    c("il ponte passa a creaCollegamento la richiesta della versione attuale di WhatsApp", true, /fetchLatestWaWebVersion: baileys\.fetchLatestWaWebVersion/.test(sorgenteIndice));
     const sc = col.istantanea().scatola;
     c("scatola nera: ultimo codice 408, 3 tentativi di fila (440, 428, 408), 3 cadute nell'ora, staccato dalla prima", [408, 3, 3, true, true], [sc.codice, sc.tentativi, sc.chiusure_ora, sc.scollegato_s > 0 && sc.scollegato_s <= sc.chiusura_s, Number.isInteger(sc.chiusura_s)]);
     const bsc = I.corpoBattito(col.istantanea(), { in_coda: 0, scartati: 0, piena: false }, {});
