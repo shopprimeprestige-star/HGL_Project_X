@@ -142,6 +142,21 @@ export async function provePonteBanner(mod, { c, gruppo, radice }) {
         [a.mostra, a.gravita, a.frase.length > 0],
       );
     }
+    // ── Scatola nera (01/12/2026): la causa vera al posto di «il Mac non ha internet» ──
+    const conCodice = (codice, staccatoMin = 600) => ({
+      ...riga("rete_assente"),
+      contatori: { sc_codice: codice, sc_scollegato_s: Math.floor((ADESSO.getTime() - staccatoMin * MIN) / 1000), sc_chiusura_s: Math.floor((ADESSO.getTime() - MIN) / 1000), sc_tentativi: 7, sc_chiusure_ora: 3, invii_ok: 2, invii_ko: 1 },
+    });
+    const a405 = A(conCodice(405));
+    c("scatola nera: 405 → grave, dice che WhatsApp rifiuta, il codice e da quanto, non «internet»", ["grave", true, true, true, false], [a405.gravita, a405.frase.includes("WhatsApp rifiuta"), a405.frase.includes("405"), a405.frase.includes("10 ore"), /internet/.test(a405.frase)]);
+    const a408 = A(conCodice(408));
+    c("scatola nera: 408 (tempo scaduto) → attenzione, si guarda internet", ["attenzione", true], [a408.gravita, a408.frase.includes("internet")]);
+    c("scatola nera: senza codice resta il caso della rete", "attenzione", A(riga("rete_assente")).gravita);
+    c("spiegaCodice: codici noti e ignoti in parole", [true, "codice 999", "nessuna risposta"], [R.spiegaCodice(405).startsWith("codice 405:"), R.spiegaCodice(999), R.spiegaCodice(0)]);
+    const voci = R.scatolaNera(conCodice(405), ADESSO);
+    c("scatolaNera: stato, ultimo segnale, staccato dal, ultimo errore, tentativi, cadute, invii", ["Stato", "Ultimo segnale dal Mac", "Staccato da WhatsApp dal", "Ultimo errore di WhatsApp", "Tentativi falliti di fila", "Cadute nell'ultima ora", "Invii dal CRM"], voci.map((v) => v.etichetta));
+    c("scatolaNera: i valori in parole", [true, "7", "3", "2 partiti, 1 non partiti"], [voci[3].valore.startsWith("codice 405"), voci[4].valore, voci[5].valore, voci[6].valore]);
+    c("scatolaNera: riga assente → niente; riga vecchia senza sc_* → solo stato e segnale", [0, 2], [R.scatolaNera(null, ADESSO).length, R.scatolaNera(riga("collegato"), ADESSO).length]);
     const scollegato = A(riga("sessione_scaduta")).frase;
     c(
       "scollegato: dice come ricollegare, passo per passo",
@@ -334,7 +349,7 @@ export { StatoPonte, FasciaPonte } from ${JSON.stringify(join(radice, "src/crm/c
     c(
       "con un errore l'avviso si toglie (non resta uno vecchio)",
       true,
-      /let nuova: RigaStatoPonte \| null = null;[\s\S]*if \(!error\) nuova = data[\s\S]*riga \? avvisoPonte\(riga, new Date\(\)\) : NIENTE/.test(codice),
+      /let nuova: RigaStatoPonte \| null = null;[\s\S]*if \(!error\) nuova = data[\s\S]*if \(!riga\) return NIENTE;[\s\S]*avvisoPonte\(riga, adesso\)/.test(codice),
     );
 
     // ── i) Il punto di montaggio ────────────────────────────────────────

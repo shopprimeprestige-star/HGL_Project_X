@@ -210,7 +210,7 @@ export async function provePonteIngresso(mod, { c, gruppo }) {
         storico: { fatto: true, avanzamento: 100, Brutta: 1, testo: "x", infinito: Infinity },
         in_coda: 3,
         scartati: 1,
-        contatori: Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`chiave_${String.fromCharCode(97 + i)}`, i])),
+        contatori: Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`chiave_${String.fromCharCode(97 + Math.floor(i / 26))}${String.fromCharCode(97 + (i % 26))}`, i])),
         versione: "7".repeat(50),
         qr: "non deve passare",
       });
@@ -221,7 +221,7 @@ export async function provePonteIngresso(mod, { c, gruppo }) {
         storico: { fatto: 1, avanzamento: 100 },
         versione: "7".repeat(40),
       }, b && { stato: b.stato, collegato_dal: b.collegato_dal, ultimo_messaggio_il: b.ultimo_messaggio_il, storico: b.storico, versione: b.versione });
-      prova("battito: contatori al più 22 chiavi, in_coda e scartati dentro", [22, 3, 1], [Object.keys(b?.contatori ?? {}).length, b?.contatori.in_coda, b?.contatori.scartati]);
+      prova("battito: contatori al più 28 chiavi, in_coda e scartati dentro", [28, 3, 1], [Object.keys(b?.contatori ?? {}).length, b?.contatori.in_coda, b?.contatori.scartati]);
       prova("battito: solo i sei campi (il QR non passa mai)", ["collegato_dal", "contatori", "stato", "storico", "ultimo_messaggio_il", "versione"], Object.keys(b ?? {}).sort());
       prova("battito: stato fuori lista → errore", "errore", I.leggiBattito({ v: 1, tipo: "battito", stato: "boh" })?.stato);
       prova("battito minimo: tutto vuoto", { stato: "fermo", collegato_dal: null, ultimo_messaggio_il: null, storico: {}, contatori: {}, versione: null }, I.leggiBattito({ v: 1, tipo: "battito", stato: "fermo", storico: "x", contatori: [1, 2] }));

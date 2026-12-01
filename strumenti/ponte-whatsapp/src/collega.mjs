@@ -189,6 +189,9 @@ export function creaCollegamento({
   let sock = null;
   let generazione = 0;
   let storia = { ...STORIA_VUOTA };
+  //  La scatola nera (01/12/2026): ultimo codice di chiusura, da quando è staccato, quanti
+  //  tentativi falliti di fila e le chiusure dell'ultima ora. Solo numeri: vanno nel battito.
+  const scatola = { codice: 0, chiusura_ms: 0, scollegato_ms: 0, tentativi: 0, chiusure: [] };
   let attesa = null;
   let fermato = false;
   /** vero solo dopo l'attesa dello scarico in `ferma()`: da qui gli eventi non contano più */
@@ -516,6 +519,12 @@ export function creaCollegamento({
     const codice = codiceChiusura(dati?.lastDisconnect);
     const d = decidi(codice, storia, casuale);
     storia = d.storia;
+    const ora = orologio();
+    scatola.codice = codice ?? 0;
+    scatola.chiusura_ms = ora;
+    if (!scatola.scollegato_ms) scatola.scollegato_ms = ora;
+    scatola.tentativi += 1;
+    scatola.chiusure = [...scatola.chiusure.filter((t) => ora - t < 3_600_000), ora].slice(-200);
     registro("chiusura", { codice: codice ?? 0, attesa_s: Math.round(d.attesaMs / 1000) });
     if (d.scollega) {
       try {
@@ -586,6 +595,8 @@ export function creaCollegamento({
         }
         if (u?.connection === "open") {
           storia = { ...STORIA_VUOTA };
+          scatola.scollegato_ms = 0;
+          scatola.tentativi = 0;
           proprioNumero = cifreDaJid(questo.user?.id);
           proprioLid = typeof questo.user?.lid === "string" ? questo.user.lid : null;
           qr.togli();
@@ -750,6 +761,13 @@ export function creaCollegamento({
       storico: { ...stato.storico },
       estrazione: { ...estrazione },
       diagnosi: { scarti: { ...diagnosi.scarti }, tipi: { ...diagnosi.tipi }, nodi: { ...diagnosi.nodi } },
+      scatola: {
+        codice: scatola.codice,
+        chiusura_s: Math.floor(scatola.chiusura_ms / 1000),
+        scollegato_s: Math.floor(scatola.scollegato_ms / 1000),
+        tentativi: scatola.tentativi,
+        chiusure_ora: scatola.chiusure.filter((t) => orologio() - t < 3_600_000).length,
+      },
     }),
   };
 }

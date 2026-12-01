@@ -17,7 +17,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "../AuthContext";
-import { avvisoPonte, type AvvisoPonte, type RigaStatoPonte } from "./avvisoPonte";
+import { avvisoPonte, scatolaNera, type AvvisoPonte, type RigaStatoPonte } from "./avvisoPonte";
 
 /** Ogni quanto si rilegge, a scheda visibile. */
 const OGNI_MS = 60_000;
@@ -83,5 +83,9 @@ export function useRigaPonte(): RigaStatoPonte | null {
 export function useStatoPonte(): AvvisoPonte {
   const riga = useRigaPonte();
   //  L'ora si guarda a ogni lettura (ogni minuto): un avviso sparisce o arriva con la riga nuova.
-  return useMemo(() => (riga ? avvisoPonte(riga, new Date()) : NIENTE), [riga]);
+  return useMemo(() => {
+    if (!riga) return NIENTE;
+    const adesso = new Date();
+    return { ...avvisoPonte(riga, adesso), scatola: scatolaNera(riga, adesso) };
+  }, [riga]);
 }
