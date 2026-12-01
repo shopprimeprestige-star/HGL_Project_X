@@ -7,7 +7,7 @@
  *  si impacchetta il `.tsx` con esbuild, a parte, e si chiama solo la funzione pura.
  *  Dati inventati: nessun cliente vero. */
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -98,4 +98,24 @@ export function proveElencoChatBaileys(_mod, { c, gruppo, radice }) {
     [],
     E.chatBaileys([chat("+393330000000", { ponte: false, nome: "Giulia" })], "giulia"),
   );
+
+  //  01/12/2026: la frase dentro un messaggio (le `frasi` di useChatWa, cercaMessaggi.ts).
+  const frasi = new Map([["+393339990000", { testo: "…ti richiamo oggi…", il: "2026-11-30T10:00:00.000Z", mio: true }]]);
+  c(
+    "ricerca di una frase dei messaggi: passa la chat che la contiene",
+    ["+393339990000"],
+    E.chatBaileys([giulia, marco], "ti richiamo oggi", frasi).map((x) => x.phone),
+  );
+  c(
+    "frase in una chat senza ponte: resta fuori",
+    [],
+    E.chatBaileys([chat("+393339990000", { ponte: false })], "ti richiamo oggi", frasi),
+  );
+  c(
+    "senza frasi la ricerca resta per nome e numero",
+    [],
+    E.chatBaileys([giulia, marco], "ti richiamo oggi"),
+  );
+  const pagina = readFileSync(join(radice, "src/crm/chatwa/PaginaChatBaileys.tsx"), "utf8");
+  c("la pagina Baileys passa la ricerca e le frasi di useChatWa", true, /frasi=\{api\.frasi\}/.test(pagina) && /ricerca=\{api\.ricerca\}/.test(pagina));
 }

@@ -4,13 +4,12 @@
  *  ordine per data (come WhatsApp, `ordineWhatsapp.ts`). NIENTE filtri a gruppi, niente
  *  pastiglie di stato, niente stelle: non è `ElencoChat.tsx` spento a metà, è una lista
  *  nuova, piccola, che riusa solo le funzioni pure già scritte (vedi PIANO.md, «Decido
- *  io»). La ricerca è `useState` locale, non `useFiltriChat`: non deve sopravvivere al
- *  cambio pagina, nessuno l'ha chiesto.
+ *  io»). La ricerca è quella di `useChatWa` (01/12/2026: cerca anche
+ *  dentro i messaggi), non `useFiltriChat`: non sopravvive al cambio pagina.
  *
  *  `chatBaileys` è la logica pura (filtro + ordine): provata in
  *  prove/idee/elenco-chat-baileys.mjs, bundle a parte come per gli altri componenti
  *  React testati (vedi prove/idee/testi-wame.mjs). ───────────────────────────────── */
-import { useState } from "react";
 import { Search } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -25,11 +24,20 @@ import { formatTimeIT, initials, numeroLeggibile } from "./formati";
 import { IconaMedia } from "./IconaMedia";
 import { nomeChat } from "./RigaChat";
 import type { ChatItem } from "./tipi";
+import type { FraseTrovata, FrasiTrovate } from "./cercaMessaggi";
 
 /** Le chat da mostrare: solo quelle col ponte, che combaciano con la ricerca, dal
- *  messaggio più recente. Pura: niente React, niente Supabase. Non muta l'ingresso. */
-export function chatBaileys(chats: readonly ChatItem[], ricerca: string): ChatItem[] {
-  const conPonte = chats.filter((c) => haMessaggioPonte(c.contact) && combaciaRicerca(c, ricerca));
+ *  messaggio più recente. Pura: niente React, niente Supabase. Non muta l'ingresso.
+ *  `frasi` (01/12/2026): le chat con la frase cercata dentro un messaggio (cercaMessaggi.ts),
+ *  come già nella chat WhatsApp principale. */
+export function chatBaileys(
+  chats: readonly ChatItem[],
+  ricerca: string,
+  frasi?: FrasiTrovate,
+): ChatItem[] {
+  const conPonte = chats.filter(
+    (c) => haMessaggioPonte(c.contact) && combaciaRicerca(c, ricerca, frasi),
+  );
   return ordinaComeWhatsapp(conPonte);
 }
 
@@ -40,6 +48,10 @@ export interface ElencoChatBaileysProps {
   attivo: string | null;
   onApri: (phone: string) => void;
   onCreaScheda: (chat: ChatItem) => void;
+  /** La ricerca di `useChatWa`: così si cerca anche dentro i messaggi (`frasi`). */
+  ricerca: string;
+  setRicerca: (q: string) => void;
+  frasi?: FrasiTrovate;
 }
 
 /** Una riga della lista: nome (o numero), ora dell'ultimo messaggio, anteprima corta. Un
@@ -48,11 +60,14 @@ export interface ElencoChatBaileysProps {
 function RigaBaileys({
   chat: c,
   attiva,
+  frase,
   onApri,
   onCreaScheda,
 }: {
   chat: ChatItem;
   attiva: boolean;
+  /** Cercando: il messaggio che contiene la frase, al posto dell'ultimo. */
+  frase?: FraseTrovata;
   onApri: () => void;
   onCreaScheda: () => void;
 }) {
@@ -91,13 +106,20 @@ function RigaBaileys({
               {numero}
             </span>
           )}
-          <span className="mt-0.5 flex items-center gap-1 text-[13px] leading-[18px] text-muted-foreground md:text-[12px] md:leading-4">
-            {a.mio && <span className="shrink-0 font-medium">Tu:</span>}
-            {a.media && <IconaMedia tipo={a.media} className="shrink-0" />}
-            <span className="min-w-0 truncate">
-              {a.nessunMessaggio ? "Nessun messaggio" : a.testo}
+          {frase ? (
+            <span className="mt-0.5 flex items-center gap-1 text-[13px] leading-[18px] text-muted-foreground md:text-[12px] md:leading-4">
+              {frase.mio && <span className="shrink-0 font-medium">Tu:</span>}
+              <span className="min-w-0 truncate text-foreground">{frase.testo}</span>
             </span>
-          </span>
+          ) : (
+            <span className="mt-0.5 flex items-center gap-1 text-[13px] leading-[18px] text-muted-foreground md:text-[12px] md:leading-4">
+              {a.mio && <span className="shrink-0 font-medium">Tu:</span>}
+              {a.media && <IconaMedia tipo={a.media} className="shrink-0" />}
+              <span className="min-w-0 truncate">
+                {a.nessunMessaggio ? "Nessun messaggio" : a.testo}
+              </span>
+            </span>
+          )}
         </span>
       </button>
       {senzaScheda && (
@@ -123,10 +145,17 @@ function RigaBaileys({
 
 /** La lista della sezione «WhatsApp Baileys»: campo di ricerca in cima, poi le chat dal
  *  più recente. Niente riquadri, niente filtri: una lista sola, come chiede la SPEC. */
-export function ElencoChatBaileys({ chats, attivo, onApri, onCreaScheda }: ElencoChatBaileysProps) {
-  const [ricerca, setRicerca] = useState("");
+export function ElencoChatBaileys({
+  chats,
+  attivo,
+  onApri,
+  onCreaScheda,
+  ricerca,
+  setRicerca,
+  frasi,
+}: ElencoChatBaileysProps) {
   const conPonte = chats.filter((c) => haMessaggioPonte(c.contact));
-  const elenco = chatBaileys(chats, ricerca);
+  const elenco = chatBaileys(chats, ricerca, frasi);
   const cercando = ricerca.trim() !== "";
 
   return (
@@ -147,8 +176,8 @@ export function ElencoChatBaileys({ chats, attivo, onApri, onCreaScheda }: Elenc
             type="search"
             value={ricerca}
             onChange={(e) => setRicerca(e.target.value)}
-            placeholder="Cerca nome o numero…"
-            aria-label="Cerca nome o numero"
+            placeholder="Cerca nome, numero o frase…"
+            aria-label="Cerca nome, numero o una frase nei messaggi"
             className="h-11 bg-background pl-9 text-base focus-visible:ring-2 focus-visible:ring-primary md:text-base lg:pointer-fine:h-8 lg:pointer-fine:pl-8 lg:pointer-fine:text-[13px]"
           />
         </div>
@@ -169,6 +198,7 @@ export function ElencoChatBaileys({ chats, attivo, onApri, onCreaScheda }: Elenc
                 key={c.phone}
                 chat={c}
                 attiva={attivo === c.phone}
+                frase={cercando ? frasi?.get(c.phone) : undefined}
                 onApri={() => onApri(c.phone)}
                 onCreaScheda={() => onCreaScheda(c)}
               />
