@@ -287,6 +287,9 @@ export function PaginaChatBaileys() {
             attivo={api.attiva?.phone ?? null}
             onApri={apriChat}
             onCreaScheda={creaScheda}
+            ricerca={api.ricerca}
+            setRicerca={api.setRicerca}
+            frasi={api.frasi}
           />
         </div>
 
