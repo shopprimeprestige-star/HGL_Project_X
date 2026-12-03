@@ -53,6 +53,7 @@ import { proveLandingInvisibleDerm } from "./idee/landing-invisible-derm.mjs";
 import { proveRicontatti } from "./idee/ricontatti.mjs";
 import { proveFiltroGiorno } from "./idee/filtro-giorno.mjs";
 import { proveOggiDiRoma } from "./idee/oggi-di-roma.mjs";
+import { proveFatturaEmissione } from "./idee/fattura-emissione.mjs";
 import { proveRisentire } from "./idee/risentire.mjs";
 import {
   proveClienti,
@@ -182,6 +183,7 @@ const MODULI = [
   //   torna bozza invece di sparire — e un campo dimenticato qui vuol dire una
   //   bozza che si porta addosso un numero che intanto ha preso un'altra.
   "fatture/tipi",
+  "fatture/emissione",
   //  ⚠️ Come ha pagato, e che cosa chiedere di conseguenza: la causale è la
   //   parola del bonifico, al POS serve il codice dell'operazione. Vedi
   //   proveDeiModiDiIncasso.
@@ -21735,6 +21737,7 @@ proveRicontatti(mod, { c, gruppo, radice });
 proveRisentire(mod, { c, gruppo, radice });
 proveFiltroGiorno(mod, { c, gruppo, radice });
 proveOggiDiRoma(mod, { c, gruppo, radice });
+proveFatturaEmissione(mod, { c, gruppo, radice });
 proveSconosciutiDaChiamare(mod, { c, gruppo, radice });
 proveSottofiltriScorrevoli(mod, { c, gruppo, radice });
 proveCreaSchedaDaChat(mod, { c, gruppo, radice });
