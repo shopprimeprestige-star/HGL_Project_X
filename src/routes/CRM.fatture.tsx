@@ -89,6 +89,7 @@ import { TastoFattura } from "@/crm/fatture/TastoFattura";
 import { FinestraFattura } from "@/crm/fatture/FinestraFattura";
 import { LinkWhatsapp } from "@/crm/chatwa/SceltaWhatsapp";
 import { eConversione } from "@/crm/kpi-calcoli";
+import { giornoEmissione } from "@/crm/fatture/emissione";
 import { giaIncassato, nomeCompleto, prezzoVendita } from "@/crm/InstallationScheduleDialog";
 
 export const Route = createFileRoute("/CRM/fatture")({ component: FatturePage });
@@ -1154,7 +1155,12 @@ function FatturePage() {
                       </span>
                       <span className="truncate text-[11.5px] text-muted-foreground">
                         {f.stato === "emessa"
-                          ? dataBreve(f.data)
+                          ? //  La data di emissione (richiesta del titolare, 03/12/2026): il giorno in cui
+                            //  la fattura è stata emessa, che non è la data del documento (= l'incasso).
+                            //  La data del documento si ripete solo se è diversa dall'incasso.
+                            `emessa il ${dataBreve(giornoEmissione(f))}${
+                              f.data && f.data !== f.dataPagamento ? ` · del ${dataBreve(f.data)}` : ""
+                            }`
                           : f.dataPagamento
                             ? `pagata il ${dataBreve(f.dataPagamento)}`
                             : "senza numero"}{" "}
