@@ -19,6 +19,7 @@ import { useCRM } from "@/crm/CRMContext";
 import { useAuth, useConsulenteCollegato } from "@/crm/AuthContext";
 import { faConsulenze } from "@/crm/permessi";
 import { chiVale, consulenteDelloSchermo } from "@/crm/consulente-dentro";
+import { attesaPerConsulente } from "./attesa-consulenti";
 import { RigaChat, type ModoRiga } from "./RigaChat";
 import { useStabile } from "./apiElenco";
 import { PASSO_RIGHE, RIGHE_INIZIALI, tagliaSezioni } from "./finestraLista";
@@ -319,15 +320,16 @@ function ElencoChatBase({ api, onCreaScheda: creaSchedaProp }: ElencoChatProps) 
 
   const inAttesa = perStelle(fuoriScadenza.filter((c) => c.daRispondere?.attesa));
   //  Chi aspetta e non è di questo consulente (ma passa il resto): si dice, non si nasconde nel silenzio.
-  const nascostiInAttesa = consulente
-    ? api.chats.filter(
-        (c) =>
-          c.daRispondere?.attesa &&
-          !inScadenzaTel.has(c.phone) &&
-          combaciaRicerca(c, ricerca, frasi) &&
-          passaFiltri(c, { ...filtri, consulente: "" }, stelleDi, adessoData),
-      ).length - inAttesa.length
-    : 0;
+  //  Le chat che aspettano con tutti i filtri TRANNE il consulente: la base di «Tutti» e dei tasti
+  //  per consulente sopra «Da rispondere» (03/12/2026, attesa-consulenti.ts).
+  const attesaTutti = api.chats.filter(
+    (c) =>
+      c.daRispondere?.attesa &&
+      !inScadenzaTel.has(c.phone) &&
+      combaciaRicerca(c, ricerca, frasi) &&
+      passaFiltri(c, { ...filtri, consulente: "" }, stelleDi, adessoData),
+  );
+  const nascostiInAttesa = consulente ? attesaTutti.length - inAttesa.length : 0;
   // Una chat una volta sola: se sta fra quelle che aspettano, non si ripete fra le altre.
   const altre = perStelle(fuoriScadenza.filter((c) => !c.daRispondere?.attesa));
 
@@ -503,6 +505,8 @@ function ElencoChatBase({ api, onCreaScheda: creaSchedaProp }: ElencoChatProps) 
     .filter((x) => conChat.has(x.id) || x.id === consulente)
     .map((x) => ({ id: x.id, nome: nomeConsulente(x.id), n: conta("consulente", x.id) }))
     .sort((a, b) => a.nome.localeCompare(b.nome));
+
+  const tastiAttesa = attesaPerConsulente(attesaTutti, consulenti, consulente);
 
   const etichette = etichetteAccese(filtri, nomeConsulente);
   const azzera = () => setFiltri(FILTRI_VUOTI);
@@ -1155,6 +1159,32 @@ function ElencoChatBase({ api, onCreaScheda: creaSchedaProp }: ElencoChatProps) 
                   ? ` · altre ${nascostiInAttesa} non di questo consulente`
                   : ""}
               </h2>
+              {tastiAttesa.length > 0 && (
+                //  Tutti o un consulente (03/12/2026): lo stesso filtro consulente del pannello.
+                <div
+                  role="group"
+                  aria-label="Da rispondere: tutti o un consulente"
+                  className="flex flex-wrap gap-1.5 border-b border-border px-3 py-2"
+                >
+                  {[{ id: "", nome: "Tutti", n: attesaTutti.length }, ...tastiAttesa].map((t) => (
+                    <button
+                      key={t.id || "tutti"}
+                      type="button"
+                      aria-pressed={consulente === t.id}
+                      onClick={() => setFiltri({ ...filtri, consulente: t.id })}
+                      className={cn(
+                        "t-corpo inline-flex min-h-11 items-center gap-1 rounded-full border px-3 lg:pointer-fine:min-h-8",
+                        consulente === t.id
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border bg-background text-foreground hover:bg-muted",
+                      )}
+                    >
+                      {t.nome}
+                      <span className="tabular-nums opacity-70">{t.n}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
               {inAttesa.length === 0 ? (
                 <p className="t-nota flex items-center gap-2 border-b border-border px-3 py-3 text-muted-foreground">
                   {accesi === 0 && !cercando && (

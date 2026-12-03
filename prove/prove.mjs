@@ -53,6 +53,7 @@ import { proveLandingInvisibleDerm } from "./idee/landing-invisible-derm.mjs";
 import { proveRicontatti } from "./idee/ricontatti.mjs";
 import { proveFiltroGiorno } from "./idee/filtro-giorno.mjs";
 import { proveOggiDiRoma } from "./idee/oggi-di-roma.mjs";
+import { proveAttesaConsulenti } from "./idee/attesa-consulenti.mjs";
 import { proveFatturaEmissione } from "./idee/fattura-emissione.mjs";
 import { proveRisentire } from "./idee/risentire.mjs";
 import {
@@ -701,6 +702,7 @@ const MODULI = [
   "chatwa/filtri",
   //  Il filtro per giorno dentro ogni filtro (09/11/2026): prove in prove/idee/filtro-giorno.mjs.
   "chatwa/giorno",
+  "chatwa/attesa-consulenti",
   //  «Ricontatti» (31/10/2026): prove in prove/idee/ricontatti.mjs.
   "chatwa/ricontatti",
   //  Ritocchi alla chat (30/10/2026): prove in prove/idee/chat-ritocchi.mjs.
@@ -21737,6 +21739,7 @@ proveRicontatti(mod, { c, gruppo, radice });
 proveRisentire(mod, { c, gruppo, radice });
 proveFiltroGiorno(mod, { c, gruppo, radice });
 proveOggiDiRoma(mod, { c, gruppo, radice });
+proveAttesaConsulenti(mod, { c, gruppo, radice });
 proveFatturaEmissione(mod, { c, gruppo, radice });
 proveSconosciutiDaChiamare(mod, { c, gruppo, radice });
 proveSottofiltriScorrevoli(mod, { c, gruppo, radice });
