@@ -6,6 +6,8 @@
  *   · «Ricollega adesso»: il Mac riprova subito, senza aspettare il suo turno;
  *   · «Collega con un codice nuovo»: il Mac mette da parte la sessione (non la
  *     cancella) e chiede a WhatsApp un codice nuovo, che compare qui da inquadrare.
+ *     Si offre subito solo se WhatsApp chiede già un codice (`codiceNuovo`); altrimenti
+ *     solo dopo un «Ricollega adesso» che non ha funzionato (revisione 08/12).
  *  Dopo la richiesta si rilegge `GET /api/crm/ponte-collega` ogni 3 secondi per 3
  *  minuti; quando il ponte si collega la fascia sparisce, e questo con lei.
  *  Il codice non si salva da nessuna parte nel browser. */
@@ -19,18 +21,20 @@ const PER_MS = 3 * 60_000;
 /** Senza codice dopo questo tempo si suggerisce il codice nuovo. */
 const SUGGERISCI_MS = 75_000;
 
-type Fase = "pronto" | "chiesto" | "nondisp" | "errore";
+type Fase = "pronto" | "chiesto" | "presto" | "nondisp" | "errore";
 
 const TASTO =
   "t-corpo inline-flex min-h-11 items-center rounded-full border px-3 font-medium lg:pointer-fine:min-h-8";
 
-export function RicollegaPonte() {
+export function RicollegaPonte({ codiceNuovo }: { codiceNuovo: boolean }) {
   const puo = usePuo()("impostazioni");
   const [fase, setFase] = useState<Fase>("pronto");
   const [qr, setQr] = useState<string | null>(null);
   const [daQuando, setDaQuando] = useState(0);
   const [adesso, setAdesso] = useState(0);
   const [invio, setInvio] = useState(false);
+  /** Un «Ricollega adesso» è già andato a vuoto: da qui si offre anche il codice nuovo. */
+  const [riprovaFallita, setRiprovaFallita] = useState(false);
   const vivo = useRef(true);
 
   useEffect(() => {
@@ -71,12 +75,17 @@ export function RicollegaPonte() {
     };
   }, [fase, daQuando]);
 
+  //  Nessun collegamento dopo il «Ricollega adesso»: da qui si offre anche il codice nuovo.
+  useEffect(() => {
+    if (fase === "chiesto" && adesso - daQuando > SUGGERISCI_MS) setRiprovaFallita(true);
+  }, [fase, adesso, daQuando]);
+
   if (!puo) return null;
 
   async function chiedi(azione: AzioneCollega) {
     if (azione === "nuovo") {
       const si = window.confirm(
-        "Il ponte lascia il collegamento di adesso (resta salvato sul Mac) e chiede a WhatsApp un codice nuovo, che vedrai qui da inquadrare col telefono. Continuare?",
+        "Il ponte lascia il collegamento di adesso (resta salvato sul Mac, ma non si riusa) e chiede a WhatsApp un codice nuovo, che vedrai qui da inquadrare col telefono.\n\nDopo, il ponte riscarica tutto lo storico delle chat: ci vuole un po' di tempo. Usalo solo se «Ricollega adesso» non è bastato. Continuare?",
       );
       if (!si) return;
     }
@@ -89,7 +98,9 @@ export function RicollegaPonte() {
       });
       const c = (await r.json().catch(() => null)) as { ok?: boolean; motivo?: string } | null;
       if (!vivo.current) return;
-      if (r.ok && c?.ok) {
+      if (r.ok && c?.ok && (c as { gia_chiesto?: boolean }).gia_chiesto) {
+        setFase("presto");
+      } else if (r.ok && c?.ok) {
         setQr(null);
         setDaQuando(Date.now());
         setAdesso(Date.now());
@@ -112,14 +123,16 @@ export function RicollegaPonte() {
       >
         Ricollega adesso
       </button>
-      <button
-        type="button"
-        disabled={invio}
-        onClick={() => void chiedi("nuovo")}
-        className={`${TASTO} border-transparent underline underline-offset-2 disabled:opacity-60`}
-      >
-        Collega con un codice nuovo
-      </button>
+      {(codiceNuovo || riprovaFallita) && (
+        <button
+          type="button"
+          disabled={invio}
+          onClick={() => void chiedi("nuovo")}
+          className={`${TASTO} border-transparent underline underline-offset-2 disabled:opacity-60`}
+        >
+          Collega con un codice nuovo
+        </button>
+      )}
     </div>
   );
 
@@ -165,6 +178,7 @@ export function RicollegaPonte() {
   return (
     <>
       {fase === "errore" && <p className="t-nota mt-2">La richiesta non è partita: riprova tra poco.</p>}
+      {fase === "presto" && <p className="t-nota mt-2">Una richiesta è appena partita: aspetta un minuto prima di riprovare.</p>}
       {tasti}
     </>
   );

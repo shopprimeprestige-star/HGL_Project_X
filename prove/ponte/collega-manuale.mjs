@@ -33,7 +33,7 @@ function porteFinte(riga = null, { guasto = null } = {}) {
     chiedi: async (u, azione, adesso) => {
       st.chiamate.push(["chiedi", azione]);
       fallisci();
-      st.riga = { ...(st.riga ?? { qr_png: null, qr_il: null }), richiesta: azione, richiesta_il: adesso.toISOString() };
+      st.riga = { ...(st.riga ?? {}), richiesta: azione, richiesta_il: adesso.toISOString(), qr_png: null, qr_il: null };
     },
     consuma: async (u, il) => {
       st.chiamate.push(["consuma"]);
@@ -147,7 +147,17 @@ export async function provePonteCollegaManuale(mod, { c, gruppo, radice }) {
       const st = porteFinte(null);
       const r1 = await L.chiediDalBrowser(st.porte, { userId: UTENTE, adminUserId: UTENTE, corpo: { azione: "nuovo" }, adesso: ADESSO });
       const r2 = await L.chiediDalBrowser(st.porte, { userId: UTENTE, adminUserId: UTENTE, corpo: { azione: "riprova" }, adesso: new Date(ADESSO.getTime() + 5_000) });
-      c("POST: la richiesta si scrive; una seconda entro 20 secondi no (niente raffiche)", [{ ok: true }, { ok: true, gia_chiesto: true }, "nuovo"], [r1.corpo, r2.corpo, st.riga.richiesta]);
+      c("POST: la richiesta si scrive; una seconda entro 60 secondi no (niente raffiche)", [{ ok: true }, { ok: true, gia_chiesto: true }, "nuovo"], [r1.corpo, r2.corpo, st.riga.richiesta]);
+      //  Il Mac la prende subito (battito ogni 15 s): la pausa deve valere lo stesso.
+      await st.porte.consuma(UTENTE, st.riga.richiesta_il);
+      const r3 = await L.chiediDalBrowser(st.porte, { userId: UTENTE, adminUserId: UTENTE, corpo: { azione: "riprova" }, adesso: new Date(ADESSO.getTime() + 30_000) });
+      const r4 = await L.chiediDalBrowser(st.porte, { userId: UTENTE, adminUserId: UTENTE, corpo: { azione: "riprova" }, adesso: new Date(ADESSO.getTime() + 61_000) });
+      c("POST: anche dopo che il Mac l'ha presa, niente seconda richiesta entro 60 secondi; dopo sì", [true, undefined, "riprova"], [r3.corpo.gia_chiesto, r4.corpo.gia_chiesto, st.riga.richiesta]);
+      {
+        const s2 = porteFinte({ richiesta: null, richiesta_il: fa(120_000), qr_png: PNG, qr_il: fa(5_000) });
+        await L.chiediDalBrowser(s2.porte, { userId: UTENTE, adminUserId: UTENTE, corpo: { azione: "riprova" }, adesso: ADESSO });
+        c("POST: una richiesta nuova toglie il codice vecchio (non ricompare dopo il clic)", null, s2.riga.qr_png);
+      }
       c("POST: azione sconosciuta → 400", 400, (await L.chiediDalBrowser(st.porte, { userId: UTENTE, adminUserId: UTENTE, corpo: { azione: "x" }, adesso: ADESSO })).stato);
       c("POST: un'altra installazione → 403", 403, (await L.chiediDalBrowser(st.porte, { userId: UTENTE, adminUserId: "altro", corpo: { azione: "riprova" }, adesso: ADESSO })).stato);
       c("POST: database guasto → 500 database", 500, (await L.chiediDalBrowser(porteFinte(null, { guasto: "XX000" }).porte, { userId: UTENTE, adminUserId: UTENTE, corpo: { azione: "riprova" }, adesso: ADESSO })).stato);
@@ -184,9 +194,11 @@ export async function provePonteCollegaManuale(mod, { c, gruppo, radice }) {
     const riga = (stato, ms = 10_000) => ({ stato, aggiornato_il: fa(ms) });
     c(
       "fascia: ricollegabile negli stati staccati col Mac acceso",
-      [true, true, true, true, true, true],
-      ["attesa_qr", "sessione_scaduta", "in_collegamento", "sostituita", "rete_assente", "errore"].map((s) => A.ricollegabile(riga(s), ADESSO)),
+      [true, true, true, true, true],
+      ["attesa_qr", "sessione_scaduta", "in_collegamento", "sostituita", "rete_assente"].map((s) => A.ricollegabile(riga(s), ADESSO)),
     );
+    c("fascia: con errore (403/500) niente tasto: il ponte aspetta 30 minuti apposta", false, A.ricollegabile(riga("errore"), ADESSO));
+    c("fascia: il codice nuovo si offre subito solo se WhatsApp lo chiede già", [true, true, false, false], ["attesa_qr", "sessione_scaduta", "rete_assente", "in_collegamento"].map((s) => A.codiceNuovoSubito(riga(s))));
     c(
       "fascia: non ricollegabile se collegato, coda piena, fermo, Mac zitto o nessuna riga",
       [false, false, false, false, false],
@@ -194,7 +206,7 @@ export async function provePonteCollegaManuale(mod, { c, gruppo, radice }) {
         A.ricollegabile(riga("collegato"), ADESSO),
         A.ricollegabile(riga("coda_piena"), ADESSO),
         A.ricollegabile(riga("fermo"), ADESSO),
-        A.ricollegabile(riga("errore", A.SOGLIA_BATTITO_MS + 1_000), ADESSO),
+        A.ricollegabile(riga("rete_assente", A.SOGLIA_BATTITO_MS + 1_000), ADESSO),
         A.ricollegabile(null, ADESSO),
       ],
     );
@@ -204,7 +216,8 @@ export async function provePonteCollegaManuale(mod, { c, gruppo, radice }) {
     c("fascia: tasti da 44 px e scala t-*", [true, false], [/min-h-11 [^"]*lg:pointer-fine:min-h-8/.test(ui), /text-\[\d/.test(ui)]);
     c("fascia: le frasi non dicono QR, Baileys, token, sessione", false, /\b(QR|Baileys|token|JID|sessione|battito)\b/.test(ui.replace(/\/\*\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "")));
     const fascia = readFileSync(join(radice, "src/crm/chatwa/StatoPonte.tsx"), "utf8");
-    c("fascia: StatoPonte mostra RicollegaPonte solo con avviso.ricollegabile", true, /\{avviso\.ricollegabile && <RicollegaPonte \/>\}/.test(fascia));
+    c("fascia: StatoPonte mostra RicollegaPonte solo con avviso.ricollegabile", true, fascia.includes("{avviso.ricollegabile && <RicollegaPonte codiceNuovo={!!avviso.codiceNuovo} />}"));
+    c("fascia: il tasto del codice nuovo solo se WhatsApp lo chiede o dopo un riprova andato a vuoto", true, ui.includes("(codiceNuovo || riprovaFallita) &&"));
 
     // ── h) Il programma del Mac ──────────────────────────────────────────
     const src = join(radice, "strumenti/ponte-whatsapp/src");
@@ -225,6 +238,12 @@ export async function provePonteCollegaManuale(mod, { c, gruppo, radice }) {
       await q.mostra("2@CODICEFINTO2");
       q.togli();
       await new Promise((ok) => setTimeout(ok, 0));
+      {
+        const fatti = [];
+        const lento = Q.creaQr({ percorso: join(base, "qr4.png"), generaPng: async () => Buffer.from("x"), esegui: async (cmd) => void fatti.push(cmd), remoto: () => new Promise(() => {}) });
+        await lento.mostra("2@LENTO");
+        c("Mac: un CRM lento non ferma il codice sul Mac (Anteprima e notifica partono lo stesso)", ["open", "osascript"], fatti);
+      }
       c("Mac: ogni codice nuovo va a remoto in base64, togli manda null", [Buffer.from("PNGFINTO").toString("base64"), Buffer.from("PNGFINTO").toString("base64"), null], remoti);
       const qSenza = Q.creaQr({ percorso: join(base, "qr2.png"), generaPng: async () => Buffer.from("x"), esegui: async () => {} });
       await qSenza.mostra("2@ALTRO");
@@ -256,6 +275,7 @@ export async function provePonteCollegaManuale(mod, { c, gruppo, radice }) {
         },
       };
       const auth = join(base, "auth");
+      let ora = ADESSO.getTime();
       mkdirSync(base, { recursive: true });
       const timer = [];
       const annullati = [];
@@ -263,10 +283,10 @@ export async function provePonteCollegaManuale(mod, { c, gruppo, radice }) {
       const col = K.creaCollegamento({
         baileys,
         percorsi: { auth, lid: join(base, "lid.json") },
-        fila: Lo.creaFila({ cartella: join(base, "fila"), orologio: () => ADESSO.getTime() }),
+        fila: Lo.creaFila({ cartella: join(base, "fila"), orologio: () => ora }),
         qr: qrFinto,
         registro: () => {},
-        orologio: () => ADESSO.getTime(),
+        orologio: () => ora,
         casuale: () => 0.5,
         pianifica: (f, ms) => {
           timer.push({ f, ms });
@@ -287,6 +307,8 @@ export async function provePonteCollegaManuale(mod, { c, gruppo, radice }) {
       //  Gli eventi del socket vecchio non contano più.
       await socket[0].emetti("connection.update", { connection: "close", lastDisconnect: { error: { output: { statusCode: 408 } } } });
       c("Mac: un evento del socket vecchio non programma un'altra attesa", 1, timer.length);
+      c("Mac: un secondo ricollega entro 60 secondi è rifiutato (mai a raffica)", [false, 2], [col.ricollega("riprova"), socket.length]);
+      ora += K.PAUSA_RICOLLEGA_MS + 1_000;
       mkdirSync(auth, { recursive: true });
       const prima = readdirSync(base).filter((n) => n.startsWith("auth.scollegato-")).length;
       col.ricollega("nuovo");
@@ -296,12 +318,46 @@ export async function provePonteCollegaManuale(mod, { c, gruppo, radice }) {
       c("Mac: i socket vecchi si chiudono", [1, 1], [socket[0].chiuso, socket[1].chiuso]);
       await col.ferma();
       c("Mac: fermato → ricollega non fa niente", false, col.ricollega("riprova"));
+      //  Il codice nuovo senza che WhatsApp lo chieda e senza un riprova prima: rifiutato.
+      const nuovoCol = async (nome) => {
+        const sk = [];
+        const b = { ...baileys, makeWASocket: (o) => { const x = baileys.makeWASocket(o); sk.push(x); return x; } };
+        const cc = K.creaCollegamento({
+          baileys: b,
+          percorsi: { auth: join(base, `auth-${nome}`), lid: join(base, `lid-${nome}.json`) },
+          fila: Lo.creaFila({ cartella: join(base, `fila-${nome}`), orologio: () => ora }),
+          qr: qrFinto,
+          registro: () => {},
+          orologio: () => ora,
+          casuale: () => 0.5,
+          pianifica: () => 1,
+          annulla: () => {},
+        });
+        await cc.avvia();
+        return { cc, sk };
+      };
+      {
+        const { cc, sk } = await nuovoCol("a");
+        await sk[0].emetti("connection.update", { connection: "close", lastDisconnect: { error: { output: { statusCode: 408 } } } });
+        c("Mac: codice nuovo rifiutato se WhatsApp non lo chiede e non c'è stato un riprova", [false, 1], [cc.ricollega("nuovo"), sk.length]);
+        await cc.ferma();
+      }
+      {
+        const { cc, sk } = await nuovoCol("b");
+        await sk[0].emetti("connection.update", { qr: "2@FINTO" });
+        const permesso = cc.ricollega("nuovo");
+        await new Promise((ok) => setTimeout(ok, 0));
+        c("Mac: con WhatsApp che chiede già il codice, il codice nuovo è permesso", [true, 2], [permesso, sk.length]);
+        await cc.ferma();
+      }
     } finally {
       rmSync(base, { recursive: true, force: true });
     }
 
     const idx = readFileSync(join(src, "index.mjs"), "utf8");
     c("Mac: il codice va al CRM solo nei 10 minuti dopo una richiesta del titolare", [true, true], [/if \(png !== null && Date\.now\(\) > qrRemotoFino\) return;/.test(idx), /qrRemotoFino = Date\.now\(\) \+ RICOLLEGA_QR_MS;/.test(idx)]);
+    c("Mac: la finestra si richiude se il Mac rifiuta la richiesta", true, idx.includes("if (!col.ricollega(modo)) qrRemotoFino = prima;"));
+    c("Mac: gli invii del codice in fila (un codice vecchio non arriva dopo il null); un battito alla volta", [true, true], [idx.includes("filaQr = filaQr.then("), idx.includes("if (battitoInCorso) return;")]);
     c("Mac: mai con --senza-invio", true, /if \(!senzaInvio\) \{\s*mandaQr = /.test(idx) && /if \(senzaInvio \|\| \(modo !== "riprova"/.test(idx));
     c("Mac: battito ogni 15 s solo se staccato; fermato alla chiusura", [true, true], [/if \(col\.istantanea\(\)\.stato !== "collegato"\) void battito\(\);/.test(idx), /clearInterval\(battitiRapidi\);/.test(idx)]);
   } finally {

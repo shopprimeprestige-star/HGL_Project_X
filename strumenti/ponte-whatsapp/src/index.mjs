@@ -383,7 +383,19 @@ async function main() {
     }
   }
 
+  let battitoInCorso = false;
   async function battito() {
+    //  Il battito rapido e quello normale possono cadere insieme: uno alla volta.
+    if (battitoInCorso) return;
+    battitoInCorso = true;
+    try {
+      await battitoUnico();
+    } finally {
+      battitoInCorso = false;
+    }
+  }
+
+  async function battitoUnico() {
     const corpo = corpoBattito(col.istantanea(), fila.contatori(), { erroreServer, invii: invii?.contatori(), cache: contiCache() });
     scriviStato();
     registro(`battito_${corpo.stato}`, { in_coda: corpo.in_coda, scartati: corpo.scartati, ...corpo.contatori });
@@ -471,22 +483,29 @@ async function main() {
   //  Collegare a mano dal CRM (08/12/2026). Il codice va al CRM solo per 10 minuti dopo una
   //  richiesta del titolare da lì; `null` (collegato) lo toglie anche dal CRM.
   let qrRemotoFino = 0;
+  //  Gli invii del codice vanno in fila, uno alla volta: un codice vecchio non arriva mai dopo il `null`.
+  let filaQr = Promise.resolve();
   if (!senzaInvio) {
-    mandaQr = async (png) => {
+    mandaQr = (png) => {
       if (png !== null && Date.now() > qrRemotoFino) return;
       if (png === null) {
         if (!qrRemotoFino) return;
         qrRemotoFino = 0;
       }
-      const r = await spedisci({ url, token, corpo: { v: 1, tipo: "qr", png } });
-      registro(r.stato === 200 ? "qr_al_crm" : "qr_al_crm_fallito", { http: r.stato ?? 0 });
+      filaQr = filaQr.then(async () => {
+        const r = await spedisci({ url, token, corpo: { v: 1, tipo: "qr", png }, timeoutMs: 15_000 });
+        registro(r.stato === 200 ? "qr_al_crm" : "qr_al_crm_fallito", { http: r.stato ?? 0 });
+      }).catch(() => registro("qr_al_crm_fallito", { http: 0 }));
     };
   }
   dopoBattitoCollega = (corpo) => {
     const modo = corpo?.ricollega;
     if (senzaInvio || (modo !== "riprova" && modo !== "nuovo")) return;
+    //  La finestra del codice verso il CRM si apre PRIMA (il codice può arrivare subito), e si
+    //  richiude se il Mac ha rifiutato (collegato, troppo presto, codice nuovo non permesso).
+    const prima = qrRemotoFino;
     qrRemotoFino = Date.now() + RICOLLEGA_QR_MS;
-    col.ricollega(modo);
+    if (!col.ricollega(modo)) qrRemotoFino = prima;
   };
 
   const battiti = setInterval(() => void battito(), BATTITO_MS);

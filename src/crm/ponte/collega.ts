@@ -29,8 +29,9 @@ export const QR_VALIDO_MS = 60_000;
 export const RICHIESTA_VALIDA_MS = 10 * 60_000;
 /** Il PNG in base64 più lungo accettato (un codice da 480 px pesa ~6 KB). */
 export const QR_MAX_CARATTERI = 200_000;
-/** Due richieste a meno di questo intervallo: la seconda non si scrive (niente raffiche). */
-export const PAUSA_RICHIESTE_MS = 20_000;
+/** Due richieste a meno di questo intervallo: la seconda non si scrive (niente raffiche), anche se
+ *  il Mac ha già preso la prima. Un ricollegamento a raffica è la via più corta al blocco del numero. */
+export const PAUSA_RICHIESTE_MS = 60_000;
 
 export interface RigaCollega {
   richiesta: string | null;
@@ -42,6 +43,7 @@ export interface RigaCollega {
 /** Le porte del collegamento a mano. Lanciano `{ code }` se il database dice di no. */
 export interface PorteCollega {
   leggi(userId: string): Promise<RigaCollega | null>;
+  /** Scrive la richiesta e toglie il codice vecchio (non deve ricomparire dopo il clic). */
   chiedi(userId: string, azione: AzioneCollega, adesso: Date): Promise<void>;
   /** Svuota la richiesta solo se è ancora quella letta (`richiestaIl`): vero se l'ha svuotata.
    *  Due battiti insieme non prendono la stessa richiesta due volte. */
@@ -132,7 +134,8 @@ export async function chiediDalBrowser(
   if (!azione) return { stato: 400, corpo: { ok: false, motivo: "azione" } };
   try {
     const riga = await porte.leggi(i.userId!);
-    if (riga?.richiesta && eta(riga.richiesta_il, i.adesso) < PAUSA_RICHIESTE_MS) {
+    //  `richiesta_il` resta anche dopo che il Mac l'ha presa (`consuma` svuota solo `richiesta`).
+    if (riga?.richiesta_il && eta(riga.richiesta_il, i.adesso) < PAUSA_RICHIESTE_MS) {
       return { stato: 200, corpo: { ok: true, gia_chiesto: true } };
     }
     await porte.chiedi(i.userId!, azione, i.adesso);

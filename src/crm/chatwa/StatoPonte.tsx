@@ -51,7 +51,7 @@ export function FasciaPonte({ avviso, scatola = [] }: { avviso: AvvisoPonte; sca
             </dl>
           </details>
         )}
-        {avviso.ricollegabile && <RicollegaPonte />}
+        {avviso.ricollegabile && <RicollegaPonte codiceNuovo={!!avviso.codiceNuovo} />}
       </div>
     </div>
   );

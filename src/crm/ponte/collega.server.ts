@@ -45,7 +45,7 @@ export function porteCollega(): PorteCollega {
     chiedi: async (userId, azione, adesso) => {
       const quando = adesso.toISOString();
       const { error } = await tabella<unknown>().upsert(
-        { user_id: userId, richiesta: azione, richiesta_il: quando, aggiornato_il: quando },
+        { user_id: userId, richiesta: azione, richiesta_il: quando, qr_png: null, qr_il: null, aggiornato_il: quando },
         { onConflict: "user_id" },
       );
       if (error) lancia(error);

@@ -79,13 +79,13 @@ export function creaQr({ percorso, terminale = null, registro = () => {}, genera
       return;
     }
     registro("qr_nuovo");
-    //  Al CRM, se il titolare l'ha chiesto da lì (lo decide `remoto`); mai bloccante.
+    //  Al CRM, se il titolare l'ha chiesto da lì (lo decide `remoto`). Senza attendere: il codice
+    //  sul Mac (terminale, Anteprima, notifica) non aspetta mai la rete.
     if (remoto) {
-      try {
-        await remoto(Buffer.from(png).toString("base64"));
-      } catch {
-        registro("qr_remoto_fallito");
-      }
+      const base64 = Buffer.from(png).toString("base64");
+      Promise.resolve()
+        .then(() => remoto(base64))
+        .catch(() => registro("qr_remoto_fallito"));
     }
     if (terminale) {
       try {
