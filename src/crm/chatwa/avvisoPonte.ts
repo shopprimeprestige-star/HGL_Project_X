@@ -43,6 +43,10 @@ export interface AvvisoPonte {
   frase: string;
   /** La scatola nera (la aggiunge `useStatoPonte`; `avvisoPonte` non la mette). */
   scatola?: VoceScatola[];
+  /** Il Mac risponde ma non è collegato: si può chiedere «Ricollega adesso» (lo aggiunge `useStatoPonte`). */
+  ricollegabile?: boolean;
+  /** WhatsApp chiede già un codice nuovo (lo aggiunge `useStatoPonte`). */
+  codiceNuovo?: boolean;
 }
 
 const NIENTE: AvvisoPonte = { mostra: false, gravita: "nessuna", frase: "" };
@@ -103,6 +107,28 @@ export function scatolaNera(riga: RigaStatoPonte | null, adesso: Date): VoceScat
     voci.push({ etichetta: "Invii dal CRM", valore: `${n(k.invii_ok)} partiti, ${n(k.invii_ko)} non partiti` });
   }
   return voci;
+}
+
+/** Stati in cui il Mac è acceso e risponde ma non è collegato: lì «Ricollega adesso» serve
+ *  (08/12/2026). Non col Mac zitto (il comando non arriverebbe), né con `fermo` (programma
+ *  chiuso), né con `coda_piena` (è collegato), né con `errore` (403/500: il ponte aspetta
+ *  30 minuti apposta, per non far bloccare il numero). */
+const STATI_RICOLLEGABILI: readonly string[] = ["attesa_qr", "sessione_scaduta", "in_collegamento", "sostituita", "rete_assente"];
+/** Stati in cui WhatsApp chiede già un codice nuovo: lì «Collega con un codice nuovo» si offre subito.
+ *  Negli altri solo dopo un «Ricollega adesso» che non ha funzionato. */
+const STATI_CODICE_NUOVO: readonly string[] = ["attesa_qr", "sessione_scaduta"];
+
+/** Vero se dal CRM ha senso chiedere al Mac di ricollegarsi adesso. */
+export function ricollegabile(riga: RigaStatoPonte | null, adesso: Date): boolean {
+  if (!riga) return false;
+  const battito = Date.parse(riga.aggiornato_il);
+  if (!Number.isFinite(battito) || adesso.getTime() - battito > SOGLIA_BATTITO_MS) return false;
+  return STATI_RICOLLEGABILI.includes(riga.stato);
+}
+
+/** Vero se WhatsApp chiede già un codice nuovo (il tasto del codice nuovo si mostra subito). */
+export function codiceNuovoSubito(riga: RigaStatoPonte | null): boolean {
+  return !!riga && STATI_CODICE_NUOVO.includes(riga.stato);
 }
 
 const eStatoNoto = (s: string): s is StatoPonteWa => (STATI_PONTE as readonly string[]).includes(s);

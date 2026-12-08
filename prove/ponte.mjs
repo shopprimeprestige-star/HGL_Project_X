@@ -18,6 +18,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { provePonteBanner } from "./ponte/banner.mjs";
+import { provePonteCollegaManuale } from "./ponte/collega-manuale.mjs";
 import { provePonteImmaginiChatUi } from "./ponte/immagini-chat-ui.mjs";
 import { provePonteImmaginiMigrazione } from "./ponte/immagini-migrazione.mjs";
 import { provePonteImmaginiRegole } from "./ponte/immagini-regole.mjs";
@@ -191,4 +192,6 @@ export async function proveDelPonte(mod, aiuti) {
   await provePonteRevocheChat(mod, aiuti);
   //  Il segno «ha un messaggio del ponte» (commessa 2026-11-13-chat-baileys, filo A, T1).
   await provePonteChatFlagMigrazione(mod, aiuti);
+  //  Il ponte collegato a mano dal CRM (08/12/2026): «Ricollega adesso» e il codice nel CRM.
+  await provePonteCollegaManuale(mod, aiuti);
 }

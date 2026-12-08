@@ -1,11 +1,14 @@
 /** ── PONTE WHATSAPP · IL QR E LE NOTIFICHE SUL MAC ──────────────────────────
  *
  *  Commessa 2026-10-29-ponte-whatsapp-baileys, compito T6 (PIANO §a3, D12).
- *  Il QR vale come la password dell'account finché non è inquadrato: NON
- *  lascia mai il Mac. Va in `qr.png` (permessi 600, scrittura atomica), si
+ *  Il QR vale come la password dell'account finché non è inquadrato. Va in `qr.png` (permessi 600, scrittura atomica), si
  *  apre con `open` (Anteprima), una notifica macOS avvisa il titolare e, se
  *  il ponte gira in un terminale, si disegna anche lì. Al CRM va solo lo
  *  stato in parole (`attesa_qr`).
+ *  Dal 08/12/2026 (decisione del titolare: collegare il ponte a mano dal CRM) il
+ *  codice può andare anche al CRM, ma SOLO tramite `remoto`, che `index.mjs` apre
+ *  per 10 minuti dopo una richiesta del titolare dal CRM. Il CRM lo mostra solo a chi
+ *  ha il permesso «impostazioni» e lo toglie appena il ponte è collegato.
  *
  *  ⚠️ Le notifiche sono testi fissi (`NOTIFICHE`), passati a `osascript` come
  *   argomenti (mai dentro lo script): niente dati, niente iniezioni.
@@ -51,7 +54,7 @@ function eseguiDiSerie(comando, argomenti) {
  *  video, solo se il ponte gira in un terminale (altrimenti null); `registro`
  *  per i codici; `generaPng`, `disegnaTerminale`, `esegui` li sostituiscono
  *  le prove. Uscita: `{ mostra(codice), togli(), notifica(stato) }`. */
-export function creaQr({ percorso, terminale = null, registro = () => {}, generaPng = pngDiSerie, disegnaTerminale = terminaleDiSerie, esegui = eseguiDiSerie }) {
+export function creaQr({ percorso, terminale = null, registro = () => {}, generaPng = pngDiSerie, disegnaTerminale = terminaleDiSerie, esegui = eseguiDiSerie, remoto = null }) {
   let aperto = false;
 
   async function notifica(stato) {
@@ -65,8 +68,9 @@ export function creaQr({ percorso, terminale = null, registro = () => {}, genera
   }
 
   async function mostra(codice) {
+    let png;
     try {
-      const png = await generaPng(codice);
+      png = await generaPng(codice);
       const temporaneo = `${percorso}.tmp-${process.pid}`;
       writeFileSync(temporaneo, png, { mode: 0o600 });
       renameSync(temporaneo, percorso);
@@ -75,6 +79,14 @@ export function creaQr({ percorso, terminale = null, registro = () => {}, genera
       return;
     }
     registro("qr_nuovo");
+    //  Al CRM, se il titolare l'ha chiesto da lì (lo decide `remoto`). Senza attendere: il codice
+    //  sul Mac (terminale, Anteprima, notifica) non aspetta mai la rete.
+    if (remoto) {
+      const base64 = Buffer.from(png).toString("base64");
+      Promise.resolve()
+        .then(() => remoto(base64))
+        .catch(() => registro("qr_remoto_fallito"));
+    }
     if (terminale) {
       try {
         terminale(`\n${await disegnaTerminale(codice)}\n${NOTIFICHE.attesa_qr}\n`);
@@ -95,6 +107,7 @@ export function creaQr({ percorso, terminale = null, registro = () => {}, genera
   function togli() {
     aperto = false;
     rmSync(percorso, { force: true });
+    if (remoto) Promise.resolve().then(() => remoto(null)).catch(() => registro("qr_remoto_fallito"));
   }
 
   return { mostra, togli, notifica };

@@ -149,6 +149,9 @@ function conta(mappa, chiave) {
   mappa[k] = (mappa[k] ?? 0) + 1;
 }
 
+/** Fra due ricollegamenti chiesti dal CRM almeno questo tempo (08/12/2026): mai a raffica. */
+export const PAUSA_RICOLLEGA_MS = 60_000;
+
 /** Il collegamento a WhatsApp.
  *
  *  `opzioni`:
@@ -189,6 +192,9 @@ export function creaCollegamento({
   let sock = null;
   let generazione = 0;
   let storia = { ...STORIA_VUOTA };
+  /** L'ultimo ricollegamento a mano (CRM) e l'ultimo «riprova»: ms, 0 = mai. */
+  let ultimoRicollega = 0;
+  let ultimoRiprova = 0;
   //  La scatola nera (01/12/2026): ultimo codice di chiusura, da quando è staccato, quanti
   //  tentativi falliti di fila e le chiusure dell'ultima ora. Solo numeri: vanno nel battito.
   const scatola = { codice: 0, chiusura_ms: 0, scollegato_ms: 0, tentativi: 0, chiusure: [] };
@@ -534,7 +540,11 @@ export function creaCollegamento({
       }
     }
     cambia({ stato: d.stato, collegato_dal: null });
+    //  La generazione prima dell'attesa della notifica: se nel frattempo il titolare ha chiesto
+    //  «ricollega» dal CRM, il socket nuovo è già aperto e qui non si programma un altro giro.
+    const g = generazione;
     if (d.notifica) await qr.notifica(d.stato);
+    if (g !== generazione) return;
     riprova(d.attesaMs);
   }
 
@@ -716,8 +726,56 @@ export function creaCollegamento({
     }
   }
 
+  /** Il titolare ha chiesto dal CRM di ricollegarsi adesso (08/12/2026). `riprova`: si riapre
+   *  subito, senza aspettare il turno (le attese ripartono da capo). `nuovo`: in più la sessione va
+   *  da parte (spostata, mai cancellata, come al 401) e WhatsApp darà un codice nuovo da inquadrare.
+   *  Non fa niente se è collegato o fermato. Vero se ha riaperto. */
+  function ricollega(modo) {
+    if (fermato || stato.stato === "collegato") return false;
+    if (modo !== "riprova" && modo !== "nuovo") return false;
+    const ora = orologio();
+    //  Mai a raffica: un ricollegamento ogni `PAUSA_RICOLLEGA_MS` al massimo (il blocco del numero).
+    if (ora - ultimoRicollega < PAUSA_RICOLLEGA_MS) {
+      registro("ricollega_rifiutato", { presto: 1 });
+      return false;
+    }
+    //  Il codice nuovo butta una sessione forse ancora buona: solo se WhatsApp lo chiede già, o
+    //  dopo un «riprova» (negli ultimi 30 minuti) che non è bastato.
+    const chiedeCodice = stato.stato === "attesa_qr" || stato.stato === "sessione_scaduta";
+    if (modo === "nuovo" && !chiedeCodice && !(ultimoRiprova && ora - ultimoRiprova < 30 * 60_000)) {
+      registro("ricollega_rifiutato", { nuovo: 1 });
+      return false;
+    }
+    ultimoRicollega = ora;
+    if (modo === "riprova") ultimoRiprova = ora;
+    if (attesa) annulla(attesa);
+    attesa = null;
+    generazione++; // da qui gli eventi del socket vecchio non contano più
+    const vecchio = sock;
+    sock = null;
+    try {
+      vecchio?.end(undefined);
+    } catch {
+      registro("chiusura_fallita");
+    }
+    if (modo === "nuovo") {
+      try {
+        sposta_auth();
+        stato.storico = { fatto: false, avanzamento: 0 };
+      } catch {
+        registro("auth_non_spostata");
+      }
+    }
+    storia = { ...STORIA_VUOTA };
+    registro("ricollega_a_mano", { nuovo: modo === "nuovo" ? 1 : 0 });
+    cambia({ stato: "in_collegamento", collegato_dal: null });
+    void apri();
+    return true;
+  }
+
   return {
     avvia: () => apri(),
+    ricollega,
     inviaTesto,
     /** Chiude il socket e non riconnette più (SIGTERM). Non scollega il
      *  dispositivo: la sessione resta valida per il prossimo avvio. Subito
