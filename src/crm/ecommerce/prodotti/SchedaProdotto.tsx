@@ -849,6 +849,7 @@ export function SchedaAperta({
                   <TastoVisita
                     percorso={percorsoPubblico}
                     spento={spento}
+                    archiviato={archiviato}
                     ottieniLink={ottieniLink}
                     lavora={lavora}
                     errore={(testo) => setEsito({ tono: "errore", testo })}

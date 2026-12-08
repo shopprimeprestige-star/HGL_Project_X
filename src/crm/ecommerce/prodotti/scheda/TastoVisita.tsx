@@ -12,12 +12,15 @@ import { CLASSI_TASTO } from "./polaris";
 export function TastoVisita({
   percorso,
   spento,
+  archiviato,
   ottieniLink,
   lavora,
   errore,
 }: {
   percorso: string | null;
   spento: boolean;
+  /** Un archiviato non ha né pagina pubblica né anteprima (il server risponde «non trovato»): il tasto è spento e lo dice. */
+  archiviato: boolean;
   /** Il link d'anteprima (24 ore) già salvato, o `null` se il guscio ha già detto cosa non va. */
   ottieniLink: () => Promise<string | null>;
   /** Il guscio: una sola operazione alla volta, `occupato` per tutta la durata. */
@@ -37,17 +40,28 @@ export function TastoVisita({
   const visita = () =>
     lavora(async () => {
       const finestra = window.open("", "_blank");
-      const url = await ottieniLink();
-      if (!url || !finestra) {
-        finestra?.close();
-        if (url) errore("Il browser ha bloccato la nuova scheda: consentila, oppure usa «Anteprima».");
-        return;
+      let url: string | null = null;
+      try {
+        url = await ottieniLink();
+      } catch {
+        errore("Non riesco a preparare l'indirizzo della pagina: riprova.");
+      } finally {
+        if (!url) finestra?.close(); // mai una scheda vuota lasciata aperta
       }
+      if (!url) return; // `ottieniLink` ha già detto cosa non va
+      if (!finestra) return errore("Il browser ha bloccato la nuova scheda: consentila, oppure usa «Anteprima».");
       finestra.opener = null;
       finestra.location.href = url;
     });
   return (
-    <Button type="button" variant="outline" className={CLASSI_TASTO} disabled={spento} onClick={() => void visita()}>
+    <Button
+      type="button"
+      variant="outline"
+      className={CLASSI_TASTO}
+      disabled={spento || archiviato}
+      title={archiviato ? "Un prodotto archiviato non ha una pagina: rimettilo in bozza per vederla." : undefined}
+      onClick={() => void visita()}
+    >
       {icona}
       Visita pagina
     </Button>

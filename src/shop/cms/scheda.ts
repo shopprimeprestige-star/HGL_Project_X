@@ -13,14 +13,13 @@
 import type { DatiEvento } from "../../lib/tracciamento/eventi";
 import type { Product } from "../catalog";
 import { skuDaCodice } from "./adattatore";
+import { FORMA_CHIAVE } from "./anteprima";
 import type { EsitoScheda } from "./catalogo.server";
 import { datiStrutturatiProdotto, serializzaJsonLd } from "./json-ld";
 import type { ProdottoPubblico } from "./modello";
 import { eInvisibleDerm } from "./pubblico";
 
 const MARCHIO = "Hair Genius";
-/** La forma di `emettiChiaveAnteprima` («<scadenza>.<firma>», `anteprima.ts`). Solo un filtro: la firma e la scadenza le controlla `verificaChiaveAnteprima`. Le prove emettono una chiave vera e la fanno passare di qui. */
-const FORMA_CHIAVE = /^\d{1,16}\.[0-9a-f]{64}$/;
 
 /* ── cosa mostrare ── */
 
@@ -50,7 +49,20 @@ export async function cercaScheda(porte: PorteScheda, slug: string, chiave: stri
     /* la rete: si prosegue come `codice` */
   }
   try {
-    if (modo === "codice" && porte.nelCodice(slug)) return { tipo: "codice" };
+    if (modo === "codice" && porte.nelCodice(slug)) {
+      // Uno slug del vecchio catalogo SENZA una chiave della forma giusta non chiama il server, come oggi. I 33 prodotti migrati hanno lo stesso slug del codice
+      // (E17): con una chiave così si chiede comunque, e se il server la riconosce si vede la scheda d'anteprima. Ogni altra risposta (non riconosciuta,
+      // non trovato, guasto, rete) è la pagina di oggi.
+      if (FORMA_CHIAVE.test(chiave)) {
+        try {
+          const r = await porte.scheda(slug, chiave);
+          if (r.esito === "trovato" && r.prodotto.anteprima) return { tipo: "cms", prodotto: r.prodotto };
+        } catch {
+          /* la rete: la pagina di oggi */
+        }
+      }
+      return { tipo: "codice" };
+    }
     // `cms`, oppure `codice` con un indirizzo che il vecchio catalogo non conosce: un guasto potrebbe aver nascosto la modalità vera.
     // La chiave d'anteprima va al server anche con `codice`: lo shop chiuso è proprio quando il titolare prepara il catalogo (E17). Con `codice` ci va solo
     // se ha la forma di una chiave vera (un `?anteprima=` qualunque non fa partire niente di diverso da oggi); chi la VERIFICA resta il server.

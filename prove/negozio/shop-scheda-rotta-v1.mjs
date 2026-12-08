@@ -183,6 +183,13 @@ async function corpo(mod, { c, gruppo, radice }) {
     c("loader `codice` + chiave NON valida su una bozza: `notFound`", "notFound", await messaggio(() => bozzaSenza.route.loader({ params: { slug: "bozza" }, deps: { anteprima: K_CASO }, context: COD })));
     const senza = await chiusa({ schedaProdotto: () => ({ esito: "non_trovato" }) });
     c("loader `codice` senza chiave: `notFound`, e al server arriva la chiave vuota", ["notFound", ""], [await messaggio(() => senza.route.loader({ params: { slug: "bozza" }, deps: { anteprima: "" }, context: COD })), senza.pagina.chiamateArgs[senza.pagina.chiamate.indexOf("schedaProdotto")]?.[0]?.data?.chiave]);
+    // slug del vecchio catalogo (i 33 migrati) con la chiave vera: la scheda d'anteprima; con una chiave a caso il server non è chiamato e resta la pagina di oggi
+    const cod = await chiusa({ schedaProdotto: () => ({ esito: "trovato", prodotto: { ...bozza, slug: SLUG_CODICE } }), tariffaSpedizione: () => D.TARIFFA_OK, contenutoShop: () => TESTI_VUOTI, cassaPubblica: () => CASSA });
+    const vc = await cod.route.loader({ params: { slug: SLUG_CODICE }, deps: { anteprima: K_VERA }, context: COD });
+    c("loader `codice`, slug del vecchio catalogo + chiave RICONOSCIUTA: scheda cms d'anteprima con le tre fonti", ["cms", true, D.TARIFFA_OK], [vc.scheda.tipo, vc.anteprima, vc.tariffa]);
+    const cod2 = await chiusa({ schedaProdotto: () => ({ esito: "trovato", prodotto: patch }) });
+    const vc2 = await cod2.route.loader({ params: { slug: SLUG_CODICE }, deps: { anteprima: K_CASO }, context: COD });
+    c("loader `codice`, slug del vecchio catalogo + chiave valida nella forma ma NON riconosciuta: `{ scheda: codice, anteprima: true }` come oggi, nessuna fonte nuova", [{ scheda: { tipo: "codice" }, anteprima: true }, ["modalitaCatalogo", "schedaProdotto"]], [vc2, cod2.pagina.chiamate]);
     // la scheda `cms` SENZA anteprima in contesto `codice` (ripiego per un guasto passato) resta com'è oggi: niente fonti nuove
     const rip = await chiusa({ schedaProdotto: () => ({ esito: "trovato", prodotto: patch }), modalitaCertaDelServer: () => "cms" });
     const vr = await rip.route.loader({ params: { slug: "solo-cms" }, deps: { anteprima: K_CASO }, context: COD });
