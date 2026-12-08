@@ -562,8 +562,11 @@ export function creaCollegamento({
       if (typeof baileys.fetchLatestWaWebVersion === "function") {
         try {
           const r = await baileys.fetchLatestWaWebVersion({});
-          if (Array.isArray(r?.version)) versione = r.version;
+          //  Scatola nera: quale versione si usa (con `ultima: 0` WhatsApp risponde 405).
+          registro("versione_wa", { ultima: r?.isLatest ? 1 : 0, rev: Number(r?.version?.[2]) || 0 });
+          if (r?.isLatest && Array.isArray(r?.version)) versione = r.version;
         } catch {
+          registro("versione_wa", { ultima: 0, rev: 0 });
           versione = undefined;
         }
       }
