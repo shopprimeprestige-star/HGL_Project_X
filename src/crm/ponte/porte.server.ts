@@ -80,6 +80,8 @@ export { porteMedia } from "./media.server";
 export { porteMediaAzioni } from "./media-azioni.server";
 //  E quelle delle revoche (commessa 2026-10-31, ponte-revoche), per lo stesso motivo.
 export { porteRevoche } from "./revoche.server";
+//  Il collegamento a mano dal CRM (08/12/2026): la rotta lo prende da qui, come le revoche.
+export { porteCollega } from "./collega.server";
 
 export function porteIngresso(): PortePonte {
   /** Il codice dell'ultimo errore lanciato: `ingresso.ts` riconosce come

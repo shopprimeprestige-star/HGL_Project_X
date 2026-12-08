@@ -12,6 +12,7 @@ import { AlertTriangle, Info } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { AvvisoPonte, GravitaPonte, VoceScatola } from "./avvisoPonte";
 import { useStatoPonte } from "./usaStatoPonte";
+import { RicollegaPonte } from "./RicollegaPonte";
 
 const STILE: Record<Exclude<GravitaPonte, "nessuna">, string> = {
   grave: "border-red-200 bg-red-50 text-red-900",
@@ -50,6 +51,7 @@ export function FasciaPonte({ avviso, scatola = [] }: { avviso: AvvisoPonte; sca
             </dl>
           </details>
         )}
+        {avviso.ricollegabile && <RicollegaPonte />}
       </div>
     </div>
   );

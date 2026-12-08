@@ -57,6 +57,7 @@ import { gestisciPonte } from "./invio-giro";
 import type { PorteInvio } from "./invio-tipi";
 import { gestisciMedia } from "./media";
 import { campiBattitoMedia, gestisciMacMedia } from "./media-azioni";
+import { campoBattitoCollega, leggiQr, type PorteCollega } from "./collega";
 import type { PorteMediaAzioni } from "./media-azioni-tipi";
 import type { PorteMedia } from "./media-tipi";
 import { abbinaPari } from "./pari";
@@ -492,6 +493,8 @@ export async function gestisciRichiesta(
     media?: PorteMedia;
     mediaAzioni?: PorteMediaAzioni;
     revoche?: PorteRevoche;
+    /** Il collegamento a mano dal CRM (08/12/2026): `tipo: "qr"` e `ricollega` nel battito. */
+    collega?: PorteCollega;
   },
 ): Promise<Response> {
   if (!i.segreto) {
@@ -529,7 +532,9 @@ export async function gestisciRichiesta(
   //  Le revoche: senza la porta `revoche` il tipo non esiste (corpo non valido, come prima).
   const chiaveRevoca = i.revoche && tipo === "revoca" ? leggiRevoca(json) : null;
   const numeri = tipo === "noti" ? leggiNoti(json) : null;
-  if (!lotto && !battito && !invio && !immagine && !azioneMedia && !numeri && !chiaveRevoca) {
+  //  Il codice da inquadrare: un PNG in base64 o `null` (togliere); senza la porta il tipo non esiste.
+  const qr = i.collega && tipo === "qr" ? leggiQr(json) : undefined;
+  if (!lotto && !battito && !invio && !immagine && !azioneMedia && !numeri && !chiaveRevoca && qr === undefined) {
     porte.avviso("corpo_non_valido");
     return errore("corpo_non_valido");
   }
@@ -551,6 +556,17 @@ export async function gestisciRichiesta(
     if (invio) return await gestisciPonte(i.invii!, userId, json, i.adesso);
     if (immagine) return await gestisciMedia(i.media!, userId, json);
     if (azioneMedia) return await gestisciMacMedia(i.mediaAzioni!, userId, json);
+    if (qr !== undefined) {
+      try {
+        await i.collega!.scriviQr(userId, qr, i.adesso);
+      } catch {
+        //  Tabella assente o database: il codice resta sul Mac, come prima.
+        porte.avviso("qr", { scritto: 0 });
+        return risposta(200, { ok: true, scritto: false });
+      }
+      porte.avviso("qr", { scritto: 1 });
+      return risposta(200, { ok: true, scritto: true });
+    }
     if (chiaveRevoca) {
       const e = await i.revoche!.revoca(userId, chiaveRevoca);
       const esito = { trovate: intero(e?.trovate), marcate: intero(e?.marcate) };
@@ -578,11 +594,15 @@ export async function gestisciRichiesta(
     const inAttesa = i.invii ? await i.invii.inAttesa(userId).catch(() => 0) : 0;
     //  I campi dei media (`media_v`, `media_richieste`, `media_auto`): solo con le due porte; non lanciano.
     const media = i.media && i.mediaAzioni ? await campiBattitoMedia(i.mediaAzioni, userId) : {};
+    //  `ricollega` (08/12/2026): solo se il titolare l'ha chiesto dal CRM; non lancia.
+    const collega = i.collega ? await campoBattitoCollega(i.collega, userId, battito!.stato, i.adesso) : {};
+    if (collega.ricollega) porte.avviso("ricollega", { [collega.ricollega]: 1 });
     return risposta(200, {
       ok: true,
       riconciliati,
       ...(inAttesa > 0 ? { invii_in_attesa: inAttesa } : {}),
       ...media,
+      ...collega,
     });
   } catch (e) {
     porte.avviso(funzioniAssenti(e) ? "funzioni_assenti" : "database");

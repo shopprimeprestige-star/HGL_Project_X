@@ -17,7 +17,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "../AuthContext";
-import { avvisoPonte, scatolaNera, type AvvisoPonte, type RigaStatoPonte } from "./avvisoPonte";
+import { avvisoPonte, ricollegabile, scatolaNera, type AvvisoPonte, type RigaStatoPonte } from "./avvisoPonte";
 
 /** Ogni quanto si rilegge, a scheda visibile. */
 const OGNI_MS = 60_000;
@@ -86,6 +86,6 @@ export function useStatoPonte(): AvvisoPonte {
   return useMemo(() => {
     if (!riga) return NIENTE;
     const adesso = new Date();
-    return { ...avvisoPonte(riga, adesso), scatola: scatolaNera(riga, adesso) };
+    return { ...avvisoPonte(riga, adesso), scatola: scatolaNera(riga, adesso), ricollegabile: ricollegabile(riga, adesso) };
   }, [riga]);
 }

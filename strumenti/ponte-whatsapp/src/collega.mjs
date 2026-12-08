@@ -716,8 +716,41 @@ export function creaCollegamento({
     }
   }
 
+  /** Il titolare ha chiesto dal CRM di ricollegarsi adesso (08/12/2026). `riprova`: si riapre
+   *  subito, senza aspettare il turno (le attese ripartono da capo). `nuovo`: in più la sessione va
+   *  da parte (spostata, mai cancellata, come al 401) e WhatsApp darà un codice nuovo da inquadrare.
+   *  Non fa niente se è collegato o fermato. Vero se ha riaperto. */
+  function ricollega(modo) {
+    if (fermato || stato.stato === "collegato") return false;
+    if (modo !== "riprova" && modo !== "nuovo") return false;
+    if (attesa) annulla(attesa);
+    attesa = null;
+    generazione++; // da qui gli eventi del socket vecchio non contano più
+    const vecchio = sock;
+    sock = null;
+    try {
+      vecchio?.end(undefined);
+    } catch {
+      registro("chiusura_fallita");
+    }
+    if (modo === "nuovo") {
+      try {
+        sposta_auth();
+        stato.storico = { fatto: false, avanzamento: 0 };
+      } catch {
+        registro("auth_non_spostata");
+      }
+    }
+    storia = { ...STORIA_VUOTA };
+    registro("ricollega_a_mano", { nuovo: modo === "nuovo" ? 1 : 0 });
+    cambia({ stato: "in_collegamento", collegato_dal: null });
+    void apri();
+    return true;
+  }
+
   return {
     avvia: () => apri(),
+    ricollega,
     inviaTesto,
     /** Chiude il socket e non riconnette più (SIGTERM). Non scollega il
      *  dispositivo: la sessione resta valida per il prossimo avvio. Subito

@@ -37,6 +37,7 @@ import {
   porteMedia,
   porteMediaAzioni,
   porteRevoche,
+  porteCollega,
 } from "@/crm/ponte/porte.server";
 import { avvisaEntratePonte } from "@/crm/push/invio.server";
 
@@ -57,6 +58,8 @@ export const Route = createFileRoute("/api/public/ponte-whatsapp")({
           mediaAzioni: porteMediaAzioni(),
           //  Le revoche (31/10/2026): un nostro messaggio eliminato per tutti dal telefono sparisce dalla chat.
           revoche: porteRevoche(),
+          //  Il collegamento a mano dal CRM (08/12/2026): il codice da inquadrare e `ricollega`.
+          collega: porteCollega(),
         }),
     },
   },

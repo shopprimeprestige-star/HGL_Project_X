@@ -45,6 +45,10 @@ export const nodeAmmesso = (versione) => NODE_AMMESSI.includes(Number(String(ver
 
 export const LOG_MAX_BYTE = 5 * 1024 * 1024;
 export const BATTITO_MS = 60_000;
+/** Il battito quando il ponte è staccato: la richiesta «Ricollega adesso» arriva entro 15 s. */
+export const BATTITO_STACCATO_MS = 15_000;
+/** Per quanto il codice da inquadrare va al CRM dopo una richiesta del titolare da lì. */
+export const RICOLLEGA_QR_MS = 10 * 60_000;
 /** ogni quanto la cache chiede al CRM se un suo numero è diventato noto (p3) */
 export const CONTROLLO_CACHE_MS = 600_000;
 const GIORNO_MS = 86_400_000;
@@ -244,7 +248,9 @@ async function main() {
   const registro = creaRegistro({ percorso: P.log });
   const { terminale } = blindaUscite(registro);
   const dici = (testo) => terminale?.(`${testo}\n`);
-  const qr = creaQr({ percorso: P.qr, terminale, registro });
+  //  Il codice al CRM (08/12/2026): `mandaQr` esiste solo dopo la configurazione e mai con --senza-invio.
+  let mandaQr = null;
+  const qr = creaQr({ percorso: P.qr, terminale, registro, remoto: (png) => mandaQr?.(png) });
   registro("avvio");
 
   // Un errore di configurazione esce con 0: launchd (KeepAlive solo sulle
@@ -305,6 +311,8 @@ async function main() {
 
   let erroreServer = false;
   let fermo = false;
+  /** `ricollega` nella risposta al battito (08/12/2026); lo prepara il blocco più sotto. */
+  let dopoBattitoCollega = null;
   let invii = null;
   let catalogo = null;
   let immagini = null;
@@ -404,6 +412,7 @@ async function main() {
     if (r.stato === 200) fila.segnalaBuono(); // il database risponde: un 500 ripetuto è colpa del lotto
     if (r.stato === 200) invii?.dopoBattito(r.corpo); // «ce n'è in coda» → il ciclo degli invii
     if (r.stato === 200) immagini?.dopoBattito(r.corpo); // `media_v`, `media_auto`, `media_richieste` → categorie automatiche e «Mostra»
+    if (r.stato === 200) dopoBattitoCollega?.(r.corpo); // `ricollega` → il titolare ha chiesto di ricollegarsi dal CRM
     if (r.stato === 200) erroreServer = false;
     else if (r.stato === 401 || r.stato === 503) erroreServer = true;
     if (r.stato !== 200) registro("battito_non_arrivato", { http: r.stato ?? 0 });
@@ -459,7 +468,32 @@ async function main() {
   });
   if (inviAttivi === 1 && !senzaInvio) registro("invii_attivi");
 
+  //  Collegare a mano dal CRM (08/12/2026). Il codice va al CRM solo per 10 minuti dopo una
+  //  richiesta del titolare da lì; `null` (collegato) lo toglie anche dal CRM.
+  let qrRemotoFino = 0;
+  if (!senzaInvio) {
+    mandaQr = async (png) => {
+      if (png !== null && Date.now() > qrRemotoFino) return;
+      if (png === null) {
+        if (!qrRemotoFino) return;
+        qrRemotoFino = 0;
+      }
+      const r = await spedisci({ url, token, corpo: { v: 1, tipo: "qr", png } });
+      registro(r.stato === 200 ? "qr_al_crm" : "qr_al_crm_fallito", { http: r.stato ?? 0 });
+    };
+  }
+  dopoBattitoCollega = (corpo) => {
+    const modo = corpo?.ricollega;
+    if (senzaInvio || (modo !== "riprova" && modo !== "nuovo")) return;
+    qrRemotoFino = Date.now() + RICOLLEGA_QR_MS;
+    col.ricollega(modo);
+  };
+
   const battiti = setInterval(() => void battito(), BATTITO_MS);
+  //  Staccato: un battito ogni 15 s, così «Ricollega adesso» dal CRM arriva in fretta.
+  const battitiRapidi = setInterval(() => {
+    if (col.istantanea().stato !== "collegato") void battito();
+  }, BATTITO_STACCATO_MS);
   const pulizia = setInterval(() => {
     registro("scartati_puliti", { tolti: fila.pulisciScartati() });
     if (cache) registro("cache_pulita", { tolti: cache.pulisci() });
@@ -470,6 +504,7 @@ async function main() {
     if (fermo) return;
     fermo = true;
     clearInterval(battiti);
+    clearInterval(battitiRapidi);
     clearInterval(pulizia);
     clearInterval(controlli);
     if (sveglia) clearTimeout(sveglia);

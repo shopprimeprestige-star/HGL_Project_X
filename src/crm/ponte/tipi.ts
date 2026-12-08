@@ -374,6 +374,8 @@ export const CODICI_AVVISO = [
   "noti",
   "promosse",
   "revoca",
+  "qr",
+  "ricollega",
 ] as const;
 export type CodiceAvviso = (typeof CODICI_AVVISO)[number];
 

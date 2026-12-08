@@ -640,6 +640,8 @@ export async function provePonteNonInterferenza(mod, { c, gruppo, radice }) {
     invio.push("src/crm/ponte/media-db.server.ts", "src/crm/ponte/media-azioni-tipi.ts", "src/crm/ponte/media-azioni.ts", "src/crm/ponte/media-azioni.server.ts");
     //  Le revoche (commessa 2026-10-31, ponte-revoche): un file, la porta vera (`revoche.server.ts`).
     invio.push("src/crm/ponte/revoche.server.ts");
+    //  Il collegamento a mano dal CRM (08/12/2026): la logica e la porta vera.
+    invio.push("src/crm/ponte/collega.ts", "src/crm/ponte/collega.server.ts");
     c("il codice del ponte: ingresso, pari, porte, tipi, rotta (ci sono tutti)", [], vecchi.filter((x) => !nomiPonte.includes(x)));
     c("…e in più solo i file dell'invio a mano (invio-tipi, invio, invio-giro, invio.server) e dei media (media-tipi, media, media.server, media-db.server, media-azioni-tipi, media-azioni, media-azioni.server) e delle revoche (revoche.server)", [], nomiPonte.filter((x) => !vecchi.includes(x) && !invio.includes(x)));
     c("…invio-tipi.ts e invio.ts esistono già (T0)", true, nomiPonte.includes("src/crm/ponte/invio-tipi.ts") && nomiPonte.includes("src/crm/ponte/invio.ts"));
