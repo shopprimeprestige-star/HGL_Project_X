@@ -137,11 +137,13 @@ function ProductDetail() {
   const { modalita } = Route.useRouteContext();
   const dati = Route.useLoaderData();
   //  Anche con `codice` se la scheda porta `anteprima` (E17: la chiave l'ha riconosciuta il server): il titolare vede la pagina nuova prima di aprire lo shop.
-  return dati.scheda.tipo === "cms" && (modalita === "cms" || Boolean(dati.scheda.prodotto.anteprima)) ? <SchedaNuova key={slug} dati={dati} prodotto={dati.scheda.prodotto} /> : <SchedaVista key={slug} slug={slug} />;
+  return dati.scheda.tipo === "cms" && (modalita === "cms" || Boolean(dati.scheda.prodotto.anteprima)) ? <SchedaNuova key={slug} dati={dati} prodotto={dati.scheda.prodotto} fondoChiaro={modalita !== "cms"} /> : <SchedaVista key={slug} slug={slug} />;
 }
 
 /** La scheda V1: il riquadro d'anteprima (solo con chiave riconosciuta) sopra `PaginaScheda`, e gli eventi della visita. */
-function SchedaNuova({ dati, prodotto }: { dati: Caricato; prodotto: ProdottoPubblico }) {
+//  `fondoChiaro` (E17b): a shop chiuso la scheda nuova sta nel guscio di oggi, che è scuro; il fondo bianco del guscio nuovo (`bg-white text-ink`)
+//  lo mette lei, se no titolo e prezzo (blu scuro) non si leggono.
+function SchedaNuova({ dati, prodotto, fondoChiaro = false }: { dati: Caricato; prodotto: ProdottoPubblico; fondoChiaro?: boolean }) {
   const anteprima = dati.anteprima;
   //  anteprima e prodotto che non si compra: niente barra, né d'acquisto né di consulenza (T93)
   useStatoPagina(anteprima || !prodotto.acquistabile ? "non_in_vendita" : "normale");
@@ -174,12 +176,13 @@ function SchedaNuova({ dati, prodotto }: { dati: Caricato; prodotto: ProdottoPub
     return suScelta(window, EVENTO_CONSENSO, prova);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- una volta per prodotto: la variante scelta dopo non rifà l'evento
   }, [slug, anteprima]);
-  return (
+  const pagina = (
     <>
       {anteprima && <RiquadroAnteprima nascosti={prodotto.anteprima?.nascosti} />}
       <PaginaScheda scheda={dati.scheda} tariffa={dati.tariffa} testi={dati.testi} cassa={dati.cassa} anteprima={anteprima} />
     </>
   );
+  return fondoChiaro ? <div className="bg-white text-ink">{pagina}</div> : pagina;
 }
 
 function SchedaVista({ slug }: { slug: string }) {
