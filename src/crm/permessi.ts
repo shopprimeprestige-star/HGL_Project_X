@@ -450,6 +450,13 @@ export interface PermessiConsulente extends Partial<ConsultantPermissions> {
    *  una migrazione. È tutta la protezione contro il «domattina mezza azienda
    *  non entra più»: finché il segno non c'è, non cambia niente per nessuno. */
   daMestieri?: boolean;
+  /** ── LE PAGINE NASCOSTE (richiesta del titolare, 08/12/2026) ─────────────
+   *  «Posso scegliere cosa vede il consulente: per esempio niente KPI, niente
+   *  Collaboratori». Sono i percorsi del CRM (`/CRM/kpi`) che questa persona
+   *  non vede nel menu e non apre nemmeno con l'indirizzo. Non sono permessi:
+   *  NON aprono mai niente, possono solo chiudere. Si scrivono con
+   *  `pulisciNascoste`, dalla sezione «Pagine che vede» della scheda. */
+  nascoste?: string[];
 }
 
 /** Il risultato: la domanda "può?" con una risposta sola, più i vecchi campi
@@ -477,6 +484,11 @@ export interface Accesso {
   extra: Partial<Record<Permesso, boolean>>;
   /** I sette campi storici, da consegnare alle rotte che li leggono ancora. */
   legacy: ConsultantPermissions;
+  /** Le pagine che il titolare ha nascosto a questa persona (già ripulite). */
+  nascoste: string[];
+  /** «Questa pagina la vede?» — solo le pagine nascoste a mano. Il permesso si
+   *  chiede a parte con `puo`: servono tutti e due i sì. */
+  vede: (percorso: string) => boolean;
 }
 
 /** ── I NOMI VECCHI, E DOVE FINISCONO ───────────────────────────────────────
@@ -599,6 +611,34 @@ export function conDeroghe(
  *  ⚠️ NON si legge qui il ripiego dei mestieri: `undefined` significa «non lo
  *  so», e trattarlo come «consulente sì» (il valore di partenza di kpi-setter)
  *  regalerebbe preventivi e incassi a chi non li ha mai avuti. */
+/** ── LE PAGINE NASCOSTE: COME SI LEGGONO ───────────────────────────────────
+ *  Solo percorsi del CRM scritti per bene, mai `/CRM` da solo: è la porta
+ *  d'ingresso di tutti (vedi `paginaIniziale`), e chiuderla vorrebbe dire
+ *  entrare col PIN e trovare il lucchetto. Al massimo 80 voci: il menu ne ha
+ *  una quarantina, il resto sarebbe spazzatura arrivata dalla rete. */
+export const MAX_PAGINE_NASCOSTE = 80;
+
+export function pulisciNascoste(v: unknown): string[] {
+  if (!Array.isArray(v)) return [];
+  const fuori: string[] = [];
+  for (const x of v) {
+    if (typeof x !== "string") continue;
+    const p = x.trim().replace(/\/+$/, "");
+    if (!/^\/CRM(\/[a-z0-9-]+)+$/.test(p)) continue;
+    if (!fuori.includes(p)) fuori.push(p);
+    if (fuori.length >= MAX_PAGINE_NASCOSTE) break;
+  }
+  return fuori;
+}
+
+/** Una pagina nascosta chiude anche le sue sotto-pagine (`/CRM/kpi` chiude
+ *  `/CRM/kpi/manuale`): altrimenti l'inserimento a mano dei KPI resterebbe
+ *  aperto a chi i KPI non li deve vedere. La parte dopo `?` non conta. */
+export function paginaNascosta(nascoste: readonly string[], percorso: string): boolean {
+  const p = percorso.split(/[?#]/)[0].replace(/\/+$/, "") || "/CRM";
+  return nascoste.some((h) => p === h || p.startsWith(`${h}/`));
+}
+
 export function risolviAccesso(grezzo: unknown, datiConsulente?: unknown): Accesso {
   let p: PermessiConsulente = {};
   if (typeof grezzo === "string") {
@@ -710,6 +750,13 @@ export function risolviAccesso(grezzo: unknown, datiConsulente?: unknown): Acces
     canAddLead: puo("lead.crea"),
   };
 
+  //  ⚠️ Chi assegna PIN e permessi non può avere nascosta la pagina da cui li
+  //   assegna: sarebbe il CRM chiuso a chiave dall'interno, la stessa porta che
+  //   il server già difende per il permesso «consulenti».
+  const nascoste = pulisciNascoste(p.nascoste).filter(
+    (h) => !(puo("consulenti") && paginaNascosta([h], "/CRM/consulenti")),
+  );
+
   return {
     ruolo,
     secondoMestieri,
@@ -718,6 +765,8 @@ export function risolviAccesso(grezzo: unknown, datiConsulente?: unknown): Acces
     elenco: TUTTI_I_PERMESSI.filter(puo),
     extra,
     legacy,
+    nascoste,
+    vede: (percorso: string) => !paginaNascosta(nascoste, percorso),
   };
 }
 
@@ -734,10 +783,14 @@ export const accessoPieno = (): Accesso => risolviAccesso({ ruolo: "admin" });
  *  Rifare qui il conto dei mestieri significherebbe avere due posti che
  *  rispondono alla stessa domanda, e il secondo lo farebbe con dati più
  *  vecchi. */
-export function accessoDaElenco(ruolo: RuoloCRM, elenco: Permesso[]): Accesso {
+export function accessoDaElenco(
+  ruolo: RuoloCRM,
+  elenco: Permesso[],
+  nascoste?: readonly string[],
+): Accesso {
   const extra: Partial<Record<Permesso, boolean>> = {};
   for (const k of TUTTI_I_PERMESSI) extra[k] = elenco.includes(k);
-  return risolviAccesso({ ruolo, extra });
+  return risolviAccesso({ ruolo, extra, nascoste: nascoste ? [...nascoste] : undefined });
 }
 
 /** ── QUELLO CHE SI SCRIVE NELLA RIGA ───────────────────────────────────────

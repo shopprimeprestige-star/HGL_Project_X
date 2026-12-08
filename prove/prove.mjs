@@ -6150,6 +6150,41 @@ function proveDeiPermessi() {
   c("un livello illeggibile resta il minimo", "setter", risolviAccesso({ ruolo: "boh" }).ruolo);
   c("una voce spenta a mano si spegne anche sulla base", false,
     risolviAccesso({ extra: { impostazioni: false } }).puo("impostazioni"));
+
+  /*  ── LE PAGINE NASCOSTE DAL TITOLARE (08/12/2026) ───────────────────────
+      «Posso scegliere cosa vede il consulente: niente KPI, niente
+      Collaboratori». Nascondere chiude soltanto, non apre mai. */
+  const { pulisciNascoste, paginaNascosta, accessoDaElenco } = PRM;
+  const cons = { ruolo: "setter", daMestieri: true };
+  const conKpi = risolviAccesso({ ...cons, extra: { marketing: true }, nascoste: ["/CRM/kpi"] }, { faConsulente: true });
+  c("la pagina KPI nascosta non si vede", false, conKpi.vede("/CRM/kpi"));
+  c("e nemmeno l'inserimento a mano sotto", false, conKpi.vede("/CRM/kpi/manuale"));
+  c("la parte dopo ? non la riapre", false, conKpi.vede("/CRM/kpi?da=1"));
+  c("le altre pagine restano", true, conKpi.vede("/CRM/agenda"));
+  c("un nome simile non viene chiuso per sbaglio", true,
+    risolviAccesso({ nascoste: ["/CRM/trattative"] }).vede("/CRM/trattative-perse"));
+  c("nascondere non toglie il permesso (chiude solo la pagina)", true, conKpi.puo("marketing"));
+  c("nascondere non apre mai niente", false,
+    risolviAccesso({ ...cons, nascoste: ["/CRM/kpi"] }, { faConsulente: true }).puo("marketing"));
+  c("la porta d'ingresso /CRM non si nasconde", true,
+    risolviAccesso({ nascoste: ["/CRM", "/CRM/"] }).vede("/CRM"));
+  c("si scartano percorsi strani e doppi", "/CRM/kpi,/CRM/blog",
+    pulisciNascoste(["/CRM/kpi", "/CRM/kpi/", "https://x.it/CRM/kpi", "/crm/kpi", 5, "/CRM/blog", "/CRM/../x"]).join(","));
+  c("un elenco che non è un elenco non nasconde niente", 0, pulisciNascoste("/CRM/kpi").length);
+  c("al massimo 80 pagine", 80, pulisciNascoste(Array.from({ length: 200 }, (_, i) => `/CRM/p${i}`)).length);
+  c("una pagina chiude le sue sotto-pagine", true, paginaNascosta(["/CRM/installazioni"], "/CRM/installazioni/oggi"));
+  //  ⚠️ Il CRM chiuso a chiave dall'interno: chi assegna PIN e permessi vede
+  //   sempre la pagina da cui li assegna.
+  c("a chi ha le chiavi Collaboratori non si nasconde", true,
+    risolviAccesso({ ruolo: "admin", nascoste: ["/CRM/consulenti"] }).vede("/CRM/consulenti"));
+  c("ma il resto sì, anche a un admin col PIN", false,
+    risolviAccesso({ ruolo: "admin", nascoste: ["/CRM/consulenti", "/CRM/kpi"] }).vede("/CRM/kpi"));
+  c("a un consulente Collaboratori si nasconde", false,
+    risolviAccesso({ ...cons, nascoste: ["/CRM/consulenti"] }, { faConsulente: true }).vede("/CRM/consulenti"));
+  c("il browser le riceve con l'elenco già risolto", false,
+    accessoDaElenco("consulente", ["lead.propri"], ["/CRM/whatsapp"]).vede("/CRM/whatsapp"));
+  c("senza elenco di pagine vede tutto", true, accessoDaElenco("consulente", ["lead.propri"]).vede("/CRM/whatsapp"));
+  c("il proprietario vede tutto", 0, PRM.accessoPieno().nascoste.length);
 }
 
 /** ── OGNI STATO, OGNI MESSAGGIO: IL GIRO COMPLETO ─────────────────────────

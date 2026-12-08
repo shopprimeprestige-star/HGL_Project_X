@@ -123,6 +123,7 @@ import {
   daSalvare,
   mestieriAccesi,
   permessiDiPartenza,
+  pulisciNascoste,
   ruoloDaScritta,
   type Permesso,
   type RuoloCRM,
@@ -138,6 +139,7 @@ import type {
 import { cn } from "@/lib/utils";
 import { SceltaInvitoMeet } from "@/crm/chatwa/SceltaInvitoMeet";
 import { modoInvito } from "@/crm/chatwa/invito-meet";
+import { SezionePagineVisibili } from "@/crm/SezionePagineVisibili";
 
 const GIORNI = ["Dom", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab"];
 
@@ -263,6 +265,10 @@ export function SchedaConsulente({
   //  qualcosa senza dover confrontare due elenchi disordinati a mano.
   const [permessiSalvati, setPermessiSalvati] = useState("");
   const [salvaPermessiInCorso, setSalvaPermessiInCorso] = useState(false);
+  //  Le pagine nascoste a questa persona (bozza) e quelle scritte nel database.
+  const [nascoste, setNascoste] = useState<string[]>([]);
+  const [nascosteSalvate, setNascosteSalvate] = useState("");
+  const [salvaNascosteInCorso, setSalvaNascosteInCorso] = useState(false);
 
   //  Le dipendenze guardano l'ID, non l'oggetto: salvando, il consulente
   //  cambia identità e questo effetto rimetterebbe la vista su "Numeri"
@@ -294,6 +300,8 @@ export function SchedaConsulente({
     setSecondoMestieri(true);
     setRuoloDichiarato(true);
     setPermessiSalvati("");
+    setNascoste([]);
+    setNascosteSalvate("");
     if (!aperta || !idConsulente) return;
     let vivo = true;
     //  Le credenziali servono: da quando la rotta controlla il permesso
@@ -315,6 +323,7 @@ export function SchedaConsulente({
           dichiarato?: unknown;
           extra?: unknown;
           secondoMestieri?: unknown;
+          nascoste?: unknown;
         };
         //  I nomi vecchi si traducono anche qui: la risposta può arrivare da un
         //  worker non ancora aggiornato, e un "titolare" non riconosciuto
@@ -347,6 +356,9 @@ export function SchedaConsulente({
         setSecondoMestieri(r2.secondoMestieri === true);
         setRuoloDichiarato(r2.dichiarato !== false);
         setPermessiSalvati(firmaPermessi(liv, el));
+        const ns = pulisciNascoste(r2.nascoste);
+        setNascoste(ns);
+        setNascosteSalvate([...ns].sort().join(","));
       })
       .catch(() => {
         /* l'accesso resta sconosciuto: meglio non dire nulla che dire il falso */
@@ -562,6 +574,31 @@ export function SchedaConsulente({
     const cose = concessi.map((p) => ETICHETTA_PERMESSO[p].toLowerCase());
     toast.success(`Permessi aggiornati per ${bozza.nome}`, {
       description: `Adesso può: ${cose.join(", ")}. Vale subito, anche se sta già lavorando: il suo menu si riallinea entro un minuto.`,
+    });
+  };
+
+  /** ── LE PAGINE CHE VEDE ──────────────────────────────────────────────────
+   *  Salvataggio a parte: manda solo l'elenco delle pagine nascoste, e il
+   *  server non tocca né permessi né PIN (api.crm.consulente-pin). */
+  const salvaNascoste = async () => {
+    setSalvaNascosteInCorso(true);
+    const r = await fetch("/api/crm/consulente-pin", {
+      method: "POST",
+      headers: await intestazioniCRM({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ consultantId: consulente.id, nascoste }),
+    })
+      .then((x) => x.json())
+      .catch(() => null);
+    setSalvaNascosteInCorso(false);
+    if (!r?.ok) {
+      toast.error(r?.reason || "Pagine visibili NON salvate");
+      return;
+    }
+    setNascosteSalvate([...nascoste].sort().join(","));
+    toast.success(`Pagine aggiornate per ${bozza.nome}`, {
+      description: nascoste.length
+        ? "Il suo menu si riallinea entro un minuto, senza uscire e rientrare."
+        : "Vede di nuovo tutte le pagine che i permessi gli aprono.",
     });
   };
 
@@ -870,6 +907,17 @@ export function SchedaConsulente({
             //  Senza PIN non c'è riga su cui scrivere i permessi: il server
             //  rifiuterebbe. Si sceglie lo stesso il livello — verrà salvato
             //  insieme al codice, nello stesso gesto.
+            senzaPin={!accesso?.ha}
+          />
+
+          <SezionePagineVisibili
+            nome={bozza.nome}
+            concessi={concessi}
+            nascoste={nascoste}
+            onCambia={setNascoste}
+            onSalva={salvaNascoste}
+            salvando={salvaNascosteInCorso}
+            modificato={[...nascoste].sort().join(",") !== nascosteSalvate}
             senzaPin={!accesso?.ha}
           />
 

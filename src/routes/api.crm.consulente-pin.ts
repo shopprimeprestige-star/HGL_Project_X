@@ -80,6 +80,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { guardiaCRM } from "./api.crm.accesso";
 import {
   TUTTI_I_PERMESSI,
+  pulisciNascoste,
   risolviAccesso,
   ruoloDaScritta,
   type Permesso,
@@ -212,6 +213,8 @@ export const Route = createFileRoute("/api/crm/consulente-pin")({
           //  e «setter» scelto apposta si vedono uguali, e solo il primo va
           //  guardato con sospetto.
           dichiarato: accesso.dichiarato,
+          //  Le pagine nascoste a questa persona, per ridisegnare le spunte.
+          nascoste: accesso.nascoste,
         });
       },
 
@@ -232,6 +235,9 @@ export const Route = createFileRoute("/api/crm/consulente-pin")({
           haStoria?: boolean;
           ruolo?: unknown;
           extra?: unknown;
+          /** Le pagine da nascondere (percorsi /CRM/...). Assente = non si
+           *  toccano; un elenco (anche vuoto) le sostituisce tutte. */
+          nascoste?: unknown;
           /** Il segno del passaggio: da qui in poi i permessi di questa persona
            *  si calcolano dai MESTIERI. Lo manda la scheda del consulente, che
            *  prima di salvare mostra in chiaro che cosa cambia. Si accetta solo
@@ -447,6 +453,9 @@ export const Route = createFileRoute("/api/crm/consulente-pin")({
           ...(ruolo ? { ruolo } : {}),
           ...(extra ? { extra } : {}),
           ...(daMestieri === null ? {} : { daMestieri }),
+          //  Nascondere non apre mai niente: per questo non passa dai controlli
+          //  delle chiavi qui sotto. Si accettano solo percorsi del CRM ripuliti.
+          ...(Array.isArray(b.nascoste) ? { nascoste: pulisciNascoste(b.nascoste) } : {}),
         };
         //  I tre campi inglesi storici seguono la decisione nuova, altrimenti
         //  resterebbero a comandare loro: `risolviAccesso` li legge PRIMA delle

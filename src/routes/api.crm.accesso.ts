@@ -608,6 +608,9 @@ async function livelloDiSessione(token: string): Promise<Record<string, unknown>
     //  invece che come "niente di niente".
     concessi: accesso.elenco,
     permessi: accesso.legacy,
+    //  Le pagine che il titolare gli ha nascosto: il menu e la guardia di
+    //  pagina le chiudono entro un minuto, come i permessi.
+    nascoste: accesso.nascoste,
   };
 }
 
@@ -788,6 +791,7 @@ export const Route = createFileRoute("/api/crm/accesso")({
           ruolo: accesso.ruolo,
           concessi: accesso.elenco,
           permessi: accesso.legacy,
+          nascoste: accesso.nascoste,
         });
       },
 
