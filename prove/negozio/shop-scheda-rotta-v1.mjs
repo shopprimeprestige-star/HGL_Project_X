@@ -104,7 +104,7 @@ async function corpo(mod, { c, gruppo, radice }) {
   const senzaContesto = await rendi(radice, FILE, { params: { slug: patch.slug }, loaderData: datiCms(patch), carrello: CARRELLO, server: {} }).catch(FALLITO);
   c("smistatore: contesto `codice` (o assente) + scheda `cms` (modalità letta male, poi certa) → la pagina di oggi, non la nuova", [false, false, true, true], [ripiego.html.includes(MARCA_NUOVA), senzaContesto.html.includes(MARCA_NUOVA), ripiego.html.includes("Acquista ora"), senzaContesto.html.includes("Acquista ora")]);
   const corpoComponente = codice.slice(codice.indexOf("function ProductDetail("), codice.indexOf("function SchedaNuova("));
-  c("sorgente: la riga dello smistatore controlla `modalita === \"cms\"` E `scheda.tipo === \"cms\"`", [true, true, true], [/modalita === "cms" && dati\.scheda\.tipo === "cms"/.test(corpoComponente), /<SchedaNuova /.test(corpoComponente), /<SchedaVista /.test(corpoComponente)]);
+  c("sorgente: la riga dello smistatore controlla `scheda.tipo === \"cms\"` E (`modalita === \"cms\"` o l'anteprima riconosciuta, E17)", [true, true, true], [/dati\.scheda\.tipo === "cms" && \(modalita === "cms" \|\| Boolean\(dati\.scheda\.prodotto\.anteprima\)\)/.test(corpoComponente), /<SchedaNuova /.test(corpoComponente), /<SchedaVista /.test(corpoComponente)]);
 
   // ── il loader ──
   const slug = patch.slug;
@@ -157,6 +157,47 @@ async function corpo(mod, { c, gruppo, radice }) {
     const r2 = await soloRotta({}, { context: { modalita: "codice" } });
     const v2 = await r2.route.loader({ params: { slug: SLUG_CODICE }, deps: { anteprima: "x" }, context: { modalita: "codice" } });
     c("loader `codice`: la scheda del codice chiede solo `modalitaCatalogo`, vale `{ scheda: { tipo: \"codice\" }, anteprima }` (con `?anteprima=` → true, come oggi)", [{ scheda: { tipo: "codice" }, anteprima: true }, ["modalitaCatalogo"]], [v2, r2.pagina.chiamate]);
+  });
+
+  // ── E17: l'anteprima a SHOP CHIUSO (contesto `codice`): il titolare prepara il catalogo prima di aprire ──
+  const COD = { modalita: "codice" };
+  //  con `codice` al server va solo una chiave della forma vera (`<scadenza>.<firma>`): le stesse finte chiavi, ma ben formate
+  const K_VERA = `9999999999999.${"a".repeat(64)}`;
+  const K_CASO = `1.${"b".repeat(64)}`;
+  await blocco("blocco 5b · anteprima a shop chiuso", async () => {
+    const chiusa = (server) => soloRotta({ modalitaCatalogo: () => "codice", modalitaCertaDelServer: () => "codice", ...server }, { context: COD });
+    // chiave riconosciuta (la scheda porta `anteprima`): la scheda nuova CON le tre fonti, e la chiave arriva al server
+    const r = await chiusa({ schedaProdotto: () => ({ esito: "trovato", prodotto: bozza }), tariffaSpedizione: () => D.TARIFFA_OK, contenutoShop: () => TESTI_VUOTI, cassaPubblica: () => CASSA });
+    const v = await r.route.loader({ params: { slug: bozza.slug }, deps: { anteprima: K_VERA }, context: COD });
+    c("loader `codice` + chiave RICONOSCIUTA: `{scheda cms, anteprima: true, tariffa, testi, cassa}` (la pagina nuova ha le sue fonti)", [["anteprima", "cassa", "scheda", "tariffa", "testi"], "cms", true, D.TARIFFA_OK, CASSA], [Object.keys(v).sort(), v.scheda.tipo, v.anteprima, v.tariffa, v.cassa]);
+    c("loader `codice` + chiave RICONOSCIUTA: la chiave arriva al server (prima veniva buttata via)", K_VERA, r.pagina.chiamateArgs[r.pagina.chiamate.indexOf("schedaProdotto")]?.[0]?.data?.chiave);
+    // un guasto di una fonte non è un errore
+    const g = await chiusa({ schedaProdotto: () => ({ esito: "trovato", prodotto: bozza }), tariffaSpedizione: () => { throw new Error("giù"); }, contenutoShop: () => { throw new Error("giù"); }, cassaPubblica: () => { throw new Error("giù"); } });
+    const vg = await g.route.loader({ params: { slug: bozza.slug }, deps: { anteprima: K_VERA }, context: COD });
+    c("loader `codice` + chiave riconosciuta: un guasto delle tre fonti non è un errore (tariffa e cassa `null`, testi vuoti)", ["cms", null, null, TESTI_VUOTI], [vg.scheda.tipo, vg.tariffa, vg.cassa, vg.testi]);
+    // chiave NON valida: il server non manda `anteprima` (pubblicato) o non trova (bozza) → come oggi, e nessuna delle tre fonti
+    const pubSenza = await chiusa({ schedaProdotto: () => ({ esito: "trovato", prodotto: patch }) });
+    c("loader `codice` + chiave NON valida su un prodotto pubblicato (modalità certa `codice`): `notFound`, mai la scheda; nessuna fonte della pagina nuova", ["notFound", ["modalitaCatalogo", "schedaProdotto", "modalitaCertaDelServer"]],
+      [await messaggio(() => pubSenza.route.loader({ params: { slug }, deps: { anteprima: K_CASO }, context: COD })), pubSenza.pagina.chiamate]);
+    const bozzaSenza = await chiusa({ schedaProdotto: () => ({ esito: "non_trovato" }) });
+    c("loader `codice` + chiave NON valida su una bozza: `notFound`", "notFound", await messaggio(() => bozzaSenza.route.loader({ params: { slug: "bozza" }, deps: { anteprima: K_CASO }, context: COD })));
+    const senza = await chiusa({ schedaProdotto: () => ({ esito: "non_trovato" }) });
+    c("loader `codice` senza chiave: `notFound`, e al server arriva la chiave vuota", ["notFound", ""], [await messaggio(() => senza.route.loader({ params: { slug: "bozza" }, deps: { anteprima: "" }, context: COD })), senza.pagina.chiamateArgs[senza.pagina.chiamate.indexOf("schedaProdotto")]?.[0]?.data?.chiave]);
+    // la scheda `cms` SENZA anteprima in contesto `codice` (ripiego per un guasto passato) resta com'è oggi: niente fonti nuove
+    const rip = await chiusa({ schedaProdotto: () => ({ esito: "trovato", prodotto: patch }), modalitaCertaDelServer: () => "cms" });
+    const vr = await rip.route.loader({ params: { slug: "solo-cms" }, deps: { anteprima: K_CASO }, context: COD });
+    c("loader `codice`: scheda cms pubblica (ripiego) con una chiave a caso → `{scheda, anteprima}` come oggi, nessuna fonte nuova", [["anteprima", "scheda"], true], [Object.keys(vr).sort(), vr.anteprima]);
+  });
+  await blocco("blocco 5c · anteprima a shop chiuso, disegnata", async () => {
+    const chiusa = await rendi(radice, FILE, { params: { slug: bozza.slug }, loaderData: datiCms(bozza), context: COD, carrello: CARRELLO, server: {} }).catch(FALLITO);
+    const iRq = chiusa.html.indexOf("data-riquadro-anteprima");
+    c("anteprima a shop chiuso (contesto `codice`, scheda con `anteprima`): la pagina NUOVA col riquadro sopra, non quella di oggi", [true, true, false], [iRq >= 0 && iRq < chiusa.html.indexOf(MARCA_NUOVA), chiusa.html.includes(bozza.nome), chiusa.html.includes("Anteprima: questa scheda")]);
+    c("anteprima a shop chiuso: acquisto spento (né «Aggiungi al carrello» né «Acquista ora») e nessuna chiamata al server dal disegno", [false, false, []], [chiusa.html.includes(TESTI_SHOP.scheda.aggiungi), chiusa.html.includes("Acquista ora"), chiusa.pagina.chiamate]);
+    const pubPrev = await rendi(radice, FILE, { params: { slug: patch.slug }, loaderData: datiCms(conAnteprima(patch)), context: COD, carrello: CARRELLO, server: {} }).catch(FALLITO);
+    c("anteprima a shop chiuso di un prodotto PUBBLICATO (con la sua `anteprima`): pagina nuova, acquisto spento", [true, false], [pubPrev.html.includes(MARCA_NUOVA), pubPrev.html.includes(TESTI_SHOP.scheda.aggiungi)]);
+    const { route } = await soloRotta({}, { context: COD });
+    c("anteprima a shop chiuso: `head` con `noindex` e niente JSON-LD; `headers` `private, no-store`", [true, 0, { "Cache-Control": "private, no-store" }],
+      (() => { const x = route.head({ loaderData: datiCms(bozza), match: { status: "success" } }); return [(x.meta ?? []).some((m) => m.name === "robots" && m.content === "noindex"), x.scripts.length, route.headers({ loaderData: datiCms(bozza), match: { status: "success" } })]; })());
   });
 
   // ── l'anteprima, disegnata ──
@@ -329,8 +370,8 @@ async function corpo(mod, { c, gruppo, radice }) {
 
   // ── il resto del sorgente ──
   c("sorgente: nessun JSON-LD scritto a mano, nessuna chiave, nessun indirizzo dello studio; HTML della pagina nuova senza «{{» né «da confermare»", [false, false, false, false], [/JSON\.stringify|dangerouslySetInnerHTML/.test(src), /sk_|service_role|SUPABASE_/.test(src), /scipioni|via degli/i.test(src), /\{\{|da confermare/i.test(nuova.html)]);
-  c("sorgente: il caricamento `cms` parte solo se `context.modalita === \"cms\"` (le tre fonti nuove stanno nel ramo `altre`, nulla con `codice`)", [true, true, true], [
-    /const cms = context\?\.modalita === "cms"/.test(codice), /const altre = cms\s*\?\s*Promise\.all\(\[/.test(codice), /if \(!altre \|\| scheda\.tipo !== "cms"\) return \{ scheda, anteprima: Boolean\(deps\.anteprima\) \}/.test(codice),
+  c("sorgente: il caricamento `cms` parte solo se `context.modalita === \"cms\"` (le tre fonti nuove stanno in `caricaAltre`; con `codice` solo per una scheda con `anteprima`, E17)", [true, true, true], [
+    /const cms = context\?\.modalita === "cms"/.test(codice), /const altre = cms \? caricaAltre\(\) : null/.test(codice), /const conAltre = altre \?\? \(scheda\.tipo === "cms" && scheda\.prodotto\.anteprima \? caricaAltre\(\) : null\);\s*if \(!conAltre \|\| scheda\.tipo !== "cms"\) return \{ scheda, anteprima: Boolean\(deps\.anteprima\) \}/.test(codice),
   ]);
   c("sorgente: `anteprima` della pagina nuova = il server ha riconosciuto la chiave (`prodotto.anteprima`), mai il solo indirizzo", [true], [/anteprima: Boolean\(scheda\.prodotto\.anteprima\)/.test(codice)]);
   c("sorgente: la pagina nuova la importa solo la rotta (e `routeTree.gen.ts` no); il riquadro lo importa solo la rotta", [["src/routes/shop.prodotto.$slug.tsx"], ["src/routes/shop.prodotto.$slug.tsx"]], (() => {

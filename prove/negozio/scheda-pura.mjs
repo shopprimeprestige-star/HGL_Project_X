@@ -40,6 +40,7 @@ export async function prove(_mod, { c, gruppo, radice }) {
       "avvisiCampi",
       "eInvisibleDerm",
       "indirizzoAnteprima",
+      "indirizzoPubblico",
       "haBozza",
       "prezzoInTesto",
       "opzioniDaVarianti",
@@ -602,6 +603,29 @@ export async function prove(_mod, { c, gruppo, radice }) {
       S.indirizzoAnteprima("https://crm.esempio.it", "/shop/prodotto/x?anteprima=zzz"),
       S.indirizzoAnteprima("https://crm.esempio.it", 42),
     ],
+  );
+
+  // ── «Visita pagina» (E17): l'indirizzo pubblico solo se il prodotto è pubblicato E lo shop è aperto; altrimenti `null` (si usa il link d'anteprima) ──
+  c(
+    "«Visita pagina»: pubblicato + shop aperto → l'indirizzo pubblico /shop/prodotto/<slug>",
+    "/shop/prodotto/prova-uno",
+    S.indirizzoPubblico("prova-uno", "pubblicato", true),
+  );
+  c(
+    "«Visita pagina»: bozza, archiviato, shop chiuso o stato dello shop ignoto → `null` (si apre l'anteprima con la chiave, mai la pagina pubblica)",
+    [null, null, null, null, null],
+    [
+      S.indirizzoPubblico("prova-uno", "bozza", true),
+      S.indirizzoPubblico("prova-uno", "archiviato", true),
+      S.indirizzoPubblico("prova-uno", "pubblicato", false),
+      S.indirizzoPubblico("prova-uno", "pubblicato", undefined),
+      S.indirizzoPubblico("prova-uno", "pubblicato", "cms"),
+    ],
+  );
+  c(
+    "«Visita pagina»: uno slug che non è un indirizzo (vuoto, maiuscole, barre, ?, non testo) → `null`",
+    [null, null, null, null, null, null],
+    ["", "Prova", "a/b", "a?x=1", "../x", 42].map((slug) => S.indirizzoPubblico(slug, "pubblicato", true)),
   );
 
   // ── la striscia «modifiche non pubblicate» ──

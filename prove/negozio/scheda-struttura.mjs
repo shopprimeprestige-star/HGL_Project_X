@@ -1,6 +1,6 @@
 /** ── EDITOR PRODOTTI · E7 · IL GUSCIO DELLA SCHEDA (SchedaProdotto.tsx) ──────
  *  Dopo la divisione in riquadri (E5, E6) il guscio tiene lo stato, il salvataggio e le scritture, e compone la pagina. Qui si prova:
- *  · SORGENTE: dimensioni (guscio < 1100 righe, file nuovi < 450), parole vietate e nessun `fetch(` in TUTTA `prodotti/`, il guscio usa i
+ *  · SORGENTE: dimensioni (guscio < 1120 righe, file nuovi < 450), parole vietate e nessun `fetch(` in TUTTA `prodotti/`, il guscio usa i
  *    riquadri e non ne ha più copie, un solo tasto pieno, la barra fissa, le scritture sulla variante «Unica» (creazione, SKU, costo),
  *    il passaggio alle opzioni (la Unica si disattiva, non si cancella), il ripiego di «Vai» quando manca il campo;
  *  · DISEGNO (`rendiComponente`, react-dom/server: gli effetti non girano, quindi si legge la prima schermata): testata, ordine dei riquadri,
@@ -92,7 +92,8 @@ export async function prove(_mod, { c, gruppo, radice }) {
   const k = senzaCommenti(guscio);
 
   // ════ DIMENSIONI ════
-  c("il guscio sta sotto le 1100 righe", true, righe(guscio) < 1100);
+  //  1100 → 1120 (E17): «Visita pagina» porta nel guscio lo stato dello shop e una riga di calcolo; il tasto vero sta in `scheda/TastoVisita.tsx`.
+  c("il guscio sta sotto le 1120 righe", true, righe(guscio) < 1120);
   const nuovi = [...filesDi(join(dir, "scheda")), ...filesDi(join(dir, "importa")), join(dir, "semplice-puro.ts"), join(dir, "riquadri-puro.ts"), join(dir, "SchedaNuova.tsx")].filter(existsSync);
   const lunghi = nuovi.filter((f) => righe(readFileSync(f, "utf8")) >= 450).map((f) => relative(dir, f));
   c("ogni file nuovo di prodotti/ (scheda/, importa/, puri, SchedaNuova) sta sotto le 450 righe", [], lunghi);
@@ -130,6 +131,15 @@ export async function prove(_mod, { c, gruppo, radice }) {
   const testata = senzaCommenti(readFileSync(join(dir, "scheda/TestataScheda.tsx"), "utf8"));
   c("testata: «← Prodotti» (freccia + «Prodotti»), titolo, badge di stato, «Ultima modifica di …»", [true, true, true, true], [/ArrowLeft/.test(testata), /Prodotti\s*<\/Button>/.test(testata), /<BadgeStato\b/.test(testata), /Ultima modifica di/.test(testata)]);
   c("testata: il tasto pieno e quelli di contorno arrivano dal guscio (lì stanno le loro regole)", [true, true], [/principale=\{[\s\S]{0,300}void pubblica\(\)/.test(k), /prima=\{[\s\S]{0,400}apriAnteprima/.test(k)]);
+  //  E17 «Visita pagina»: nuova scheda del browser, accanto ad «Anteprima». Pubblicato + shop aperto: un vero link (`target="_blank" rel="noopener noreferrer"`);
+  //  altrimenti il link d'anteprima (stessa strada di «Anteprima», nessuna chiamata in più), con la scheda aperta SUBITO per non farla bloccare dal browser.
+  const tastoVisita = senzaCommenti(readFileSync(join(dir, "scheda/TastoVisita.tsx"), "utf8"));
+  c("«Visita pagina»: il guscio la monta dopo «Anteprima», con `indirizzoPubblico` e il link d'anteprima di sempre (`ottieniLink`)", [true, true, true], [k.indexOf("apriAnteprima()") < k.indexOf("<TastoVisita"), /indirizzoPubblico\(dati\.prodotto\.slug, stato, shopAperto\)/.test(k), /<TastoVisita[\s\S]{0,250}ottieniLink=\{ottieniLink\}/.test(k)]);
+  c("«Visita pagina»: icona ExternalLink di lucide e testo", [true, true], [/import \{ ExternalLink \} from "lucide-react"/.test(tastoVisita), (tastoVisita.match(/<ExternalLink\b|\{icona\}/g) ?? []).length >= 1 && (tastoVisita.match(/Visita pagina/g) ?? []).length === 2]);
+  c("«Visita pagina», caso pubblico: <a> con `target=\"_blank\"` e `rel=\"noopener noreferrer\"`", [true, true], [/<a href=\{percorso\} target="_blank" rel="noopener noreferrer">/.test(tastoVisita), /asChild/.test(tastoVisita)]);
+  c("«Visita pagina», bozza o shop chiuso: la scheda si apre prima dell'attesa, poi `ottieniLink`, senza opener; se è bloccata lo dice", [true, true, true], [/window\.open\(""[^)]*\)[\s\S]{0,60}await ottieniLink\(\)/.test(tastoVisita), /\.opener = null/.test(tastoVisita), /bloccato la nuova scheda/.test(tastoVisita)]);
+  c("«Visita pagina»: lo stato dello shop viene dalla lettura che la scheda già fa (nessuna chiamata in più), e non sapendolo vale «chiuso»", [1, true], [(k.match(/negozioRef\.current\.interruttori\(\)/g) ?? []).length, /\[shopAperto, setShopAperto\] = useState\(false\)/.test(k)]);
+  c("«Visita pagina»: nessuna rete nel tasto (né fetch né funzioni del server)", false, /fetch\(|scrivi\(|negozio/.test(tastoVisita));
   c("barra fissa sul telefono: fixed, in basso, nascosta dal computer", true, /fixed inset-x-0 bottom-0[^"]*md:hidden|md:hidden[^"]*fixed inset-x-0 bottom-0/.test(k));
   c("barra: quando «Pubblica» è spento per colpa dei controlli dice «Mancano N cose» e porta al pannello", [true, true], [/Mancano|mancano/.test(k) && /setPannello\(true\)/.test(k), /prima-di-pubblicare/.test(k)]);
   // un solo tasto pieno: i `<Button>` senza `variant` del guscio sono solo i due «Pubblica» (uno per il computer, uno per il telefono); le finestre sono schermate a parte

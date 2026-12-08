@@ -3,7 +3,8 @@
  *  si prova senza browser. Quattro cose:
  *   · `cercaScheda`: cosa mostrare. Un guasto del database NON è «Prodotto non trovato» (per Google e per il cliente):
  *     è `temporaneo`. Con il catalogo `codice` la pagina è quella di oggi; solo se lo SLUG non è del vecchio catalogo si
- *     chiede al server se è un guasto (mai per esporre un prodotto CMS con l'interruttore su `codice`).
+ *     chiede al server se è un guasto (mai per esporre un prodotto CMS con l'interruttore su `codice`) o se la chiave d'anteprima
+ *     è valida (E17: a shop chiuso il titolare vede la scheda nuova solo con la chiave, mai senza).
  *  · `testataScheda`: titolo, descrizione, immagine, indirizzo canonico e JSON-LD; `noindex` e NIENTE JSON-LD in anteprima.
  *  · `datiEventoScheda`: i dati di `ViewContent` e `AddToCart` (stesso SKU, centesimi interi).
  *  · `primaVolta`: «una volta per prodotto e sessione».
@@ -18,6 +19,8 @@ import type { ProdottoPubblico } from "./modello";
 import { eInvisibleDerm } from "./pubblico";
 
 const MARCHIO = "Hair Genius";
+/** La forma di `emettiChiaveAnteprima` («<scadenza>.<firma>», `anteprima.ts`). Solo un filtro: la firma e la scadenza le controlla `verificaChiaveAnteprima`. Le prove emettono una chiave vera e la fanno passare di qui. */
+const FORMA_CHIAVE = /^\d{1,16}\.[0-9a-f]{64}$/;
 
 /* ── cosa mostrare ── */
 
@@ -30,7 +33,7 @@ export type Scheda =
 export interface PorteScheda {
   /** `modalitaCatalogo()`: se non risponde (rete) si pensa `codice`, che è il sito di oggi. */
   modalita: () => Promise<"codice" | "cms">;
-  /** `schedaProdotto(slug, chiave)`: può lanciare (rete del cliente). */
+  /** `schedaProdotto(slug, chiave)`: può lanciare (rete del cliente). Con la chiave d'anteprima la scheda esce solo se il server la riconosce, e porta `anteprima`. */
   scheda: (slug: string, chiave: string) => Promise<EsitoScheda>;
   /** Il vecchio catalogo conosce questo indirizzo? */
   nelCodice: (slug: string) => boolean;
@@ -48,10 +51,15 @@ export async function cercaScheda(porte: PorteScheda, slug: string, chiave: stri
   }
   try {
     if (modo === "codice" && porte.nelCodice(slug)) return { tipo: "codice" };
-    // `cms`, oppure `codice` con un indirizzo che il vecchio catalogo non conosce: un guasto potrebbe aver nascosto la modalità vera
-    const r = await porte.scheda(slug, modo === "cms" ? chiave : "");
+    // `cms`, oppure `codice` con un indirizzo che il vecchio catalogo non conosce: un guasto potrebbe aver nascosto la modalità vera.
+    // La chiave d'anteprima va al server anche con `codice`: lo shop chiuso è proprio quando il titolare prepara il catalogo (E17). Con `codice` ci va solo
+    // se ha la forma di una chiave vera (un `?anteprima=` qualunque non fa partire niente di diverso da oggi); chi la VERIFICA resta il server.
+    const r = await porte.scheda(slug, modo === "cms" || FORMA_CHIAVE.test(chiave) ? chiave : "");
     if (r.esito === "guasto") return { tipo: "temporaneo" };
     if (modo === "cms" && r.esito === "trovato") return { tipo: "cms", prodotto: r.prodotto };
+    // `codice` e il server HA RICONOSCIUTO la chiave (la scheda porta `anteprima`, solo dopo `verificaChiaveAnteprima`): l'anteprima si vede.
+    // Con una chiave assente o non valida la scheda non porta `anteprima` e si prosegue sotto come sempre: un prodotto CMS non si espone a shop chiuso.
+    if (modo === "codice" && r.esito === "trovato" && r.prodotto.anteprima) return { tipo: "cms", prodotto: r.prodotto };
     // `codice` (forse per un guasto) e il prodotto CMS esiste: un 404 sarebbe un errore per Google. Si decide con la modalità CERTA:
     // `cms` → la scheda; `codice` → non trovato (l'interruttore è davvero chiuso); `incerto` o errore → guasto (500, no-store, «Riprova»).
     if (modo === "codice" && r.esito === "trovato" && porte.modalitaCerta) {

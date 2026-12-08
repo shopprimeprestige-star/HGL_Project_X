@@ -43,14 +43,15 @@ export const Route = createFileRoute("/shop/prodotto/$slug")({
   loader: async ({ params, deps, context }): Promise<Caricato> => {
     const cms = context?.modalita === "cms"; //  `?.`: senza contesto (chiamate delle prove vecchie) vale `codice`, come oggi
     //  Solo con `cms` le tre fonti in più: partono insieme alla scheda (una scheda che non c'è non le aspetta) e un guasto di una non è mai un errore al pubblico.
-    //  Con `codice` non si chiama NIENTE di nuovo: il valore e le chiamate di oggi sono l'oro (`codice-identico-v1.mjs`).
-    const altre = cms
-      ? Promise.all([
-          tariffaSpedizione().catch((): SpedizionePubblica | null => null),
-          contenutoShop().catch(contenutoVuoto),
-          cassaPubblica().catch((): CassaPubblica | null => null),
-        ])
-      : null;
+    //  Con `codice` non si chiama NIENTE di nuovo: il valore e le chiamate di oggi sono l'oro (`codice-identico-v1.mjs`). Unica eccezione (E17): a shop chiuso
+    //  l'anteprima con la chiave riconosciuta dal server mostra la pagina nuova, e le tre fonti si chiedono solo allora.
+    const caricaAltre = () =>
+      Promise.all([
+        tariffaSpedizione().catch((): SpedizionePubblica | null => null),
+        contenutoShop().catch(contenutoVuoto),
+        cassaPubblica().catch((): CassaPubblica | null => null),
+      ]);
+    const altre = cms ? caricaAltre() : null;
     const scheda = await cercaScheda(
       {
         //  con `cms` la modalità l'ha già letta il guscio (`beforeLoad` di `/shop`): non si richiede al server
@@ -66,8 +67,9 @@ export const Route = createFileRoute("/shop/prodotto/$slug")({
     if (scheda.tipo === "temporaneo") throw new Error("catalogo-temporaneamente-non-raggiungibile");
     // un indirizzo che non c'è risponde 404 (prima era una pagina 200 che diceva «non trovato»: per Google è un errore morbido)
     if (scheda.tipo === "non_trovato") throw notFound();
-    if (!altre || scheda.tipo !== "cms") return { scheda, anteprima: Boolean(deps.anteprima) };
-    const [tariffa, testi, cassa] = await altre;
+    const conAltre = altre ?? (scheda.tipo === "cms" && scheda.prodotto.anteprima ? caricaAltre() : null);
+    if (!conAltre || scheda.tipo !== "cms") return { scheda, anteprima: Boolean(deps.anteprima) };
+    const [tariffa, testi, cassa] = await conAltre;
     return { scheda, anteprima: Boolean(scheda.prodotto.anteprima), tariffa, testi, cassa };
   },
   // con il catalogo `codice` la testata resta quella di `shop.tsx`; con il CMS: titolo, descrizione, immagine, canonical e JSON-LD (non in anteprima)
@@ -127,14 +129,15 @@ function ErroreScheda({ error }: { error: Error }) {
   return Route.useRouteContext().modalita === "cms" ? <ErroreShop error={error} /> : <ErroreTemporaneo />;
 }
 
-//  Lo smistatore: la pagina nuova solo con `cms` nel contesto E con una scheda `cms` (se la modalità si è letta male per un attimo la scheda
+//  Lo smistatore: la pagina nuova con `cms` nel contesto E con una scheda `cms` (se la modalità si è letta male per un attimo la scheda
 //  può essere `codice`, e allora la pagina di oggi, che sa gestirla, senza chiamare niente di nuovo).
 //  `key={slug}`: passando da una scheda all'altra la scelta di variante e quantità riparte da zero.
 function ProductDetail() {
   const { slug } = Route.useParams();
   const { modalita } = Route.useRouteContext();
   const dati = Route.useLoaderData();
-  return modalita === "cms" && dati.scheda.tipo === "cms" ? <SchedaNuova key={slug} dati={dati} prodotto={dati.scheda.prodotto} /> : <SchedaVista key={slug} slug={slug} />;
+  //  Anche con `codice` se la scheda porta `anteprima` (E17: la chiave l'ha riconosciuta il server): il titolare vede la pagina nuova prima di aprire lo shop.
+  return dati.scheda.tipo === "cms" && (modalita === "cms" || Boolean(dati.scheda.prodotto.anteprima)) ? <SchedaNuova key={slug} dati={dati} prodotto={dati.scheda.prodotto} /> : <SchedaVista key={slug} slug={slug} />;
 }
 
 /** La scheda V1: il riquadro d'anteprima (solo con chiave riconosciuta) sopra `PaginaScheda`, e gli eventi della visita. */
