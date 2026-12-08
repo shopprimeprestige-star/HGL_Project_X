@@ -14,6 +14,10 @@ import { slugValido } from "./modello";
 export const ETICHETTA_ANTEPRIMA = "hgl-anteprima-v1";
 export const DURATA_ANTEPRIMA_MS = 24 * 60 * 60 * 1000;
 
+/** La forma di una chiave: «<scadenza>.<firma esadecimale>». Solo la FORMA (la firma e la scadenza le controlla `verificaChiaveAnteprima`): serve anche a chi
+ *  decide se vale la pena chiedere al server (`cercaScheda`, E17). Una copia sola. */
+export const FORMA_CHIAVE = /^(\d{1,16})\.([0-9a-f]{64})$/;
+
 const enc = new TextEncoder();
 const piena = (x: unknown): x is string => typeof x === "string" && x.length > 0;
 const esadecimale = (b: ArrayBuffer) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
@@ -39,7 +43,7 @@ export async function emettiChiaveAnteprima(chiaveDiServizio: string, slug: stri
 export async function verificaChiaveAnteprima(chiaveDiServizio: unknown, slug: unknown, token: unknown, adesso: unknown): Promise<boolean> {
   try {
     if (!piena(chiaveDiServizio) || !slugValido(slug) || typeof token !== "string" || typeof adesso !== "number" || !Number.isFinite(adesso)) return false;
-    const m = /^(\d{1,16})\.([0-9a-f]{64})$/.exec(token);
+    const m = FORMA_CHIAVE.exec(token);
     if (!m || adesso > Number(m[1])) return false;
     const firma = Uint8Array.from(m[2].match(/../g) ?? [], (b) => parseInt(b, 16));
     return await crypto.subtle.verify("HMAC", await importa(await deriva(chiaveDiServizio), "verify"), firma, enc.encode(`${m[1]}.${slug}`));

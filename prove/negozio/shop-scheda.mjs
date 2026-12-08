@@ -92,7 +92,36 @@ export async function prove(mod, { c, gruppo, radice }) {
   c("anteprima: con la chiave valida la BOZZA si vede, con i «nascosti»", ["cms", true], [conChiave.tipo, Array.isArray(conChiave.prodotto?.anteprima?.nascosti)]);
   c("anteprima: chiave sbagliata, di un altro slug, scaduta, o senza chiave → «non trovato» (la bozza non esce)", Array(4).fill("non_trovato"),
     await Promise.all([chiaveBozza.slice(0, -2) + "xx", await AN.emettiChiaveAnteprima(CHIAVE, "prodotto-di-prova", T0), await AN.emettiChiaveAnteprima(CHIAVE, slugBozza, T0 - 25 * 3600 * 1000), ""].map(async (k) => (await S.cercaScheda(porte(catalogoDi()), slugBozza, k)).tipo)));
-  c("anteprima con il catalogo `codice`: la chiave non apre niente", "non_trovato", (await S.cercaScheda(porte(catalogoDi("codice")), slugBozza, chiaveBozza)).tipo);
+  // ── anteprima a SHOP CHIUSO (`codice`): il titolare prepara il catalogo prima di aprire (E17) ──
+  const chiusa = (slug, chiave, extra = {}) => S.cercaScheda({ ...porte(catalogoDi("codice")), ...extra }, slug, chiave);
+  const aChiuso = await chiusa(slugBozza, chiaveBozza);
+  c("anteprima a shop chiuso, chiave valida: la BOZZA si vede (scheda cms con i «nascosti»)", ["cms", slugBozza, true], [aChiuso.tipo, aChiuso.prodotto?.slug, Array.isArray(aChiuso.prodotto?.anteprima?.nascosti)]);
+  const chiavePubblicato = await AN.emettiChiaveAnteprima(CHIAVE, "prodotto-di-prova", T0);
+  const pubChiuso = await chiusa("prodotto-di-prova", chiavePubblicato);
+  c("anteprima a shop chiuso, chiave valida: anche un prodotto PUBBLICATO (con la sua anteprima, per vedere le modifiche non pubblicate)", ["cms", true], [pubChiuso.tipo, Array.isArray(pubChiuso.prodotto?.anteprima?.nascosti)]);
+  c("anteprima a shop chiuso: chiave sbagliata, di un altro slug, scaduta o assente → «non trovato» (la bozza non esce)", Array(4).fill("non_trovato"),
+    await Promise.all([chiaveBozza.slice(0, -2) + "xx", await AN.emettiChiaveAnteprima(CHIAVE, "prodotto-di-prova", T0), await AN.emettiChiaveAnteprima(CHIAVE, slugBozza, T0 - 25 * 3600 * 1000), ""].map(async (k) => (await chiusa(slugBozza, k)).tipo)));
+  c("shop chiuso, prodotto PUBBLICATO con chiave non valida: «non trovato», MAI esposto (la scheda che il server manda senza `anteprima` non basta)", Array(3).fill("non_trovato"),
+    await Promise.all([chiavePubblicato.slice(0, -2) + "xx", await AN.emettiChiaveAnteprima(CHIAVE, slugBozza, T0), ""].map(async (k) => (await chiusa("prodotto-di-prova", k)).tipo)));
+  c("shop chiuso, chiave non valida, ma la modalità CERTA dice `cms` (guasto passato): la scheda pubblica come prima, SENZA anteprima", ["cms", false], await (async () => { const r = await chiusa("prodotto-di-prova", "chiave-a-caso", { modalitaCerta: async () => "cms" }); return [r.tipo, Boolean(r.prodotto?.anteprima)]; })());
+  c("shop chiuso, chiave valida ma il server risponde guasto o lancia → «temporaneo» (come senza chiave)", ["temporaneo", "temporaneo"],
+    [(await chiusa(slugBozza, chiaveBozza, { scheda: async () => ({ esito: "guasto" }) })).tipo, (await chiusa(slugBozza, chiaveBozza, { scheda: async () => { throw new Error("rete"); } })).tipo]);
+  c("shop chiuso, articolo del vecchio catalogo SENZA chiave o con una che non ha la forma giusta: la pagina di oggi, senza chiedere niente al server", [["codice", 0], ["codice", 0]], await (async () => { let n = 0; const porteN = { modalita: async () => "codice", scheda: async () => { n++; return { esito: "guasto" }; }, nelCodice: () => true }; const a = await S.cercaScheda(porteN, "parrucca-t01", ""); const b = await S.cercaScheda(porteN, "parrucca-t01", "chiave-a-caso"); return [[a.tipo, n], [b.tipo, n]]; })());
+  // i 33 prodotti migrati dal vecchio catalogo hanno lo STESSO slug del codice (migrazione `20261120130000`): con la chiave vera si vede la bozza del CMS
+  const delCodice = { nelCodice: (s) => s === slugBozza };
+  const coincide = await chiusa(slugBozza, chiaveBozza, delCodice);
+  c("shop chiuso, slug che coincide con il vecchio catalogo + chiave VALIDA → la scheda d'anteprima del CMS (non la pagina vecchia)", ["cms", slugBozza, true], [coincide.tipo, coincide.prodotto?.slug, Array.isArray(coincide.prodotto?.anteprima?.nascosti)]);
+  c("…con chiave sbagliata, di un altro slug, scaduta → la pagina di oggi (`codice`), mai la bozza", Array(3).fill("codice"),
+    await Promise.all([chiaveBozza.slice(0, -2) + "xx", await AN.emettiChiaveAnteprima(CHIAVE, "prodotto-di-prova", T0), await AN.emettiChiaveAnteprima(CHIAVE, slugBozza, T0 - 25 * 3600 * 1000)].map(async (k) => (await chiusa(slugBozza, k, delCodice)).tipo)));
+  c("…senza chiave → `codice` (come oggi)", "codice", (await chiusa(slugBozza, "", delCodice)).tipo);
+  c("…chiave valida ma il server dà guasto, lancia o non trova → `codice`, non «temporaneo» né «non trovato» (la pagina di oggi non dipende dal server)", ["codice", "codice", "codice"],
+    await Promise.all([async () => ({ esito: "guasto" }), async () => { throw new Error("rete"); }, async () => ({ esito: "non_trovato" })].map(async (scheda) => (await chiusa(slugBozza, chiaveBozza, { ...delCodice, scheda })).tipo)));
+  c("…chiave valida su un prodotto PUBBLICATO con lo stesso slug del codice: scheda con la sua anteprima; chiave non valida: `codice`", ["cms", "codice"],
+    [(await chiusa("prodotto-di-prova", chiavePubblicato, { nelCodice: () => true })).tipo, (await chiusa("prodotto-di-prova", chiavePubblicato.slice(0, -2) + "xx", { nelCodice: () => true })).tipo]);
+  c("la forma della chiave è UNA copia sola: `scheda.ts` usa `FORMA_CHIAVE` di `anteprima.ts` (e la chiave emessa la rispetta)", [true, true, false], [AN.FORMA_CHIAVE.test(chiaveBozza), /import \{ FORMA_CHIAVE \} from "\.\/anteprima"/.test(readFileSync(join(radice, "src/shop/cms/scheda.ts"), "utf8")), /\\d\{1,16\}/.test(readFileSync(join(radice, "src/shop/cms/scheda.ts"), "utf8"))]);
+  c("shop chiuso, chiave che non ha la forma di una chiave (`?anteprima=a-caso`): al server arriva la chiave vuota, come oggi", [""], await (async () => { const viste = []; await chiusa("prodotto-di-prova", "chiave-a-caso", { scheda: async (s, ch) => { viste.push(ch); return { esito: "non_trovato" }; } }); return viste; })());
+  c("shop chiuso, la chiave VERA emessa dal CRM ha la forma che il filtro lascia passare (se cambia il formato, questa diventa rossa)", [chiaveBozza], await (async () => { const viste = []; await chiusa(slugBozza, chiaveBozza, { scheda: async (s, ch) => { viste.push(ch); return { esito: "non_trovato" }; } }); return viste; })());
+  c("shop chiuso, senza chiave: al server arriva la chiave vuota, come sempre", [""], await (async () => { const viste = []; await chiusa("prodotto-di-prova", "", { scheda: async (s, ch) => { viste.push(ch); return { esito: "non_trovato" }; } }); return viste; })());
 
   // ── la testata: titolo, descrizione, immagine, JSON-LD ──
   const T = S.testataScheda(pubblicato, false, SITO);
@@ -167,7 +196,8 @@ export async function prove(mod, { c, gruppo, radice }) {
 
   const prev = (await catalogoDi().schedaEsito(slugBozza, chiaveBozza)).prodotto;
   const hPrev = (await pagina(slugBozza, cmsDi(prev, true))).html;
-  c("ANTEPRIMA, marchio reso: riquadro con «non ancora visibile» e i motivi dei nascosti; acquisto spento; nessuna stella", [true, true, 2, false], [hPrev.includes("non è ancora visibile al pubblico"), prev.anteprima.nascosti.every((n) => hPrev.includes(n.motivo)) && prev.anteprima.nascosti.length > 0, spenti(hPrev), /lucide-star/.test(hPrev)]);
+  //  E17: una scheda con `anteprima` (chiave riconosciuta) è SEMPRE la pagina nuova, anche con il contesto assente o `codice`: il riquadro d'anteprima, non più l'avviso ambra di oggi.
+  c("ANTEPRIMA, marchio reso: riquadro d'anteprima e i motivi dei nascosti; acquisto spento; nessuna stella", [true, true, 0, false, false], [hPrev.includes("data-riquadro-anteprima"), prev.anteprima.nascosti.every((n) => hPrev.includes(n.motivo)) && prev.anteprima.nascosti.length > 0, spenti(hPrev), hPrev.includes("Aggiungi al carrello"), /lucide-star/.test(hPrev)]);
 
   const idn = (await catalogoDi("cms", { modifica: (t) => { t.shop_prodotti.find((p) => p.sku === "PROVA-001").nome = "Invisible Derm Protocol"; t.shop_prodotti.find((p) => p.sku === "PROVA-001").slug = "invisible-derm-protocol"; } }).schedaEsito("invisible-derm-protocol")).prodotto;
   const hId = (await pagina("invisible-derm-protocol", cmsDi(idn))).html;

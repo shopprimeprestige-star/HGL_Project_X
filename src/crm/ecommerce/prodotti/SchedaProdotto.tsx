@@ -50,6 +50,7 @@ import {
   haBozza,
   idCampo,
   indirizzoAnteprima,
+  indirizzoPubblico,
   moduloDaProdotto,
   patchCampi,
   prezzoInTesto,
@@ -65,6 +66,7 @@ import {
 import { ColonnaLaterale } from "./scheda/ColonnaLaterale";
 import { movimentoDaScrivere, testoQuantita } from "./scheda/giacenza-puro";
 import { FinestraAnteprima, FinestraArchivia, type VistaAnteprima } from "./scheda/FinestreScheda";
+import { TastoVisita } from "./scheda/TastoVisita";
 import { PrimaDiPubblicare } from "./scheda/PrimaDiPubblicare";
 import { RiquadroContenuto, type RiquadroRichiudibile } from "./scheda/RiquadroContenuto";
 import { RiquadroFoto } from "./scheda/RiquadroFoto";
@@ -208,6 +210,8 @@ export function SchedaAperta({
   const [scritta, setScritta] = useState<string | null>(null);
   const [motivoGiac, setMotivoGiac] = useState<MotivoGiacenza | null>(null);
   const [soglia, setSoglia] = useState<number | null>(null);
+  //  Lo shop è aperto al pubblico? Serve a «Visita pagina»; finché non si sa (o se la lettura fallisce) vale «chiuso»: si apre l'anteprima.
+  const [shopAperto, setShopAperto] = useState(false);
   const [stato, setStato] = useState(prodotto0.stato);
   const [origine, setOrigine] = useState(prodotto0.origine);
   const [conBozza, setConBozza] = useState(
@@ -427,7 +431,10 @@ export function SchedaAperta({
     });
     //  Se la lettura fallisce la riga della soglia non si mostra (non è un errore della scheda).
     void negozioRef.current.interruttori().then((r) => {
-      if (vivo && r.ok) setSoglia(leggiStatoShop(r.dati)?.soglia ?? null);
+      if (!vivo || !r.ok) return;
+      const statoShop = leggiStatoShop(r.dati);
+      setSoglia(statoShop?.soglia ?? null);
+      setShopAperto(statoShop?.aperto === true);
     });
     return () => {
       vivo = false;
@@ -488,6 +495,7 @@ export function SchedaAperta({
   const nonPubblicabile = bloccanti.length > 0 || conflitto || vecchio || archiviato;
   const senzaModifiche = pubblicato && !modificheInCorso;
   const spento = occupato || conflitto;
+  const percorsoPubblico = indirizzoPubblico(dati.prodotto.slug, stato, shopAperto);
   const senzaPrezzo = eInvisibleDerm(modulo.nome, modulo.slug);
   /** Già pubblicato una volta: lo SKU e l'indirizzo non si cambiano più (anche se oggi è tornato in bozza). */
   const bloccoSkuIndirizzo = !!dati.prodotto.pubblicatoIl;
@@ -838,6 +846,14 @@ export function SchedaAperta({
                     <Eye className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
                     Anteprima
                   </Button>
+                  <TastoVisita
+                    percorso={percorsoPubblico}
+                    spento={spento}
+                    archiviato={archiviato}
+                    ottieniLink={ottieniLink}
+                    lavora={lavora}
+                    errore={(testo) => setEsito({ tono: "errore", testo })}
+                  />
                   <div className="hidden md:block">{tastoSalvaGrande}</div>
                 </>
               }

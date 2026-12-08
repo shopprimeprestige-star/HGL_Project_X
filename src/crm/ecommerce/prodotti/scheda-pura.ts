@@ -569,6 +569,15 @@ export function indirizzoAnteprima(origine: string, url: unknown): string | null
   return `${origine.replace(/\/+$/, "")}${url}`;
 }
 
+/** «Visita pagina» (E17): l'indirizzo PUBBLICO `/shop/prodotto/<slug>` solo se il prodotto è pubblicato E lo shop è aperto (`catalogo_sito` = cms).
+ *  Altrimenti `null`: la pagina pubblica non c'è (bozza, archiviato) o risponderebbe «non trovato» (shop chiuso), e si apre l'anteprima con la chiave.
+ *  Relativo: la pagina del CRM e lo shop sono lo stesso sito. Nel dubbio (stato dello shop non letto) vale «chiuso». */
+export function indirizzoPubblico(slug: unknown, stato: unknown, shopAperto: unknown): string | null {
+  return stato === "pubblicato" && shopAperto === true && typeof slug === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)
+    ? `/shop/prodotto/${slug}`
+    : null;
+}
+
 /* ══ LE VARIANTI ════════════════════════════════════════════════════════════ */
 
 /** Le opzioni di oggi, ricostruite dalle varianti: nome nell'ordine in cui compare, valori nell'ordine delle varianti, senza doppioni. */
