@@ -30,6 +30,7 @@ import {
   PERMESSI_RUOLO,
   RUOLO_MINIMO,
   accessoDaElenco,
+  pulisciNascoste,
   accessoPieno,
   ruoloDaScritta,
   type Accesso,
@@ -49,6 +50,8 @@ export interface ConsulenteCollegato {
    *  rifiuto vero lo dà `guardiaCRM` su ogni rotta. */
   ruolo?: RuoloCRM;
   concessi?: Permesso[];
+  /** Le pagine che il titolare gli ha nascosto (crm/permessi.ts, `nascoste`). */
+  nascoste?: string[];
 }
 
 /** Quello che /api/crm/accesso restituisce: tutto opzionale, perché il corpo
@@ -63,6 +66,7 @@ interface RispostaAccesso {
   permessi?: ConsultantPermissions;
   ruolo?: RuoloCRM;
   concessi?: Permesso[];
+  nascoste?: string[];
 }
 
 /** Esito dell'accesso col PIN. `attesaSec` compare solo quando il server ha
@@ -119,6 +123,7 @@ function daArchivio(): ConsulenteCollegato | null {
       //  non si capisce: chi legge sa già che vale RUOLO_MINIMO.
       ruolo: ruoloDaScritta(c.ruolo) ?? undefined,
       concessi: Array.isArray(c.concessi) ? c.concessi : undefined,
+      nascoste: pulisciNascoste(c.nascoste),
     };
   } catch {
     return null;
@@ -274,13 +279,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       //  Nel frattempo può essere uscito, o essere entrata un'altra persona.
       if (!prec || prec.token !== token) return;
       const ruolo = ruoloDaScritta(r.ruolo) ?? RUOLO_MINIMO;
+      //  Una risposta senza `nascoste` (worker vecchio) lascia quelle che ci sono.
+      const nascoste = Array.isArray(r.nascoste) ? pulisciNascoste(r.nascoste) : prec.nascoste;
       const uguale =
-        prec.ruolo === ruolo && firmaConcessi(prec.concessi) === firmaConcessi(r.concessi);
+        prec.ruolo === ruolo &&
+        firmaConcessi(prec.concessi) === firmaConcessi(r.concessi) &&
+        (prec.nascoste ?? []).join(",") === (nascoste ?? []).join(",");
       if (uguale) return;
       impostaConsulente({
         ...prec,
         ruolo,
         concessi: r.concessi,
+        nascoste,
         permessi: r.permessi ?? prec.permessi,
       });
     };
@@ -338,6 +348,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         //  varrebbe il ripiego proprio a chi ha appena digitato il PIN giusto.
         ruolo: ruoloDaScritta(risposta.ruolo) ?? undefined,
         concessi: Array.isArray(risposta.concessi) ? risposta.concessi : undefined,
+        nascoste: pulisciNascoste(risposta.nascoste),
       };
       impostaConsulente(chi);
 
@@ -415,8 +426,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     //   dato che non è stato scritto. Il ripiego resta il livello più basso, così
     //   una sessione senza livello NON diventa mai un admin per errore.
     const elenco = Array.isArray(consulente.concessi) ? consulente.concessi : null;
-    if (!elenco || elenco.length === 0) return accessoDaElenco(ruolo, PERMESSI_RUOLO[ruolo]);
-    return accessoDaElenco(ruolo, elenco);
+    const nascoste = consulente.nascoste ?? [];
+    if (!elenco || elenco.length === 0)
+      return accessoDaElenco(ruolo, PERMESSI_RUOLO[ruolo], nascoste);
+    return accessoDaElenco(ruolo, elenco, nascoste);
   }, [consulente]);
 
   return (

@@ -576,6 +576,7 @@ function FinestraRicerca({
   //  Le due domande sono diverse e servono entrambe: `canAccess` guarda
   //  l'ACCOUNT (quali schede sono abilitate), `puo` la PERSONA entrata col PIN.
   const puo = usePuo();
+  const { accesso } = useAuth();
   const navigate = useNavigate();
   const cmd = useTastoComando();
   const [preventivi, setPreventivi] = useState<RigaPreventivo[] | null>(null);
@@ -731,6 +732,8 @@ function FinestraRicerca({
   const pagine = useMemo(() => {
     const tutte: VoceMenu[] = GRUPPI_MENU.flatMap((g) => g.voci).filter((v) => {
       if (v.scheme && !canAccess(v.scheme)) return false;
+      //  La pagina nascosta dal titolare non si trova nemmeno cercandola.
+      if (!accesso.vede(v.url)) return false;
       const p = permessoDiVoce(v);
       return !p || puo(p);
     });
@@ -738,7 +741,7 @@ function FinestraRicerca({
     return tutte
       .filter((v) => normalizza(`${v.titolo} ${v.descrizione} ${v.alias ?? ""}`).includes(qn))
       .slice(0, MAX_PAGINE);
-  }, [qn, canAccess, puo]);
+  }, [qn, canAccess, puo, accesso]);
 
   /** Un preventivo non è collegato a una trattativa: si prova ad agganciarlo
    *  dal numero di telefono (le ultime 9 cifre, per non farsi fermare da

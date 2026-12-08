@@ -1165,7 +1165,11 @@ export function CRMSidebar() {
       : location.pathname === percorso || location.pathname.startsWith(`${percorso}/`);
   };
 
+  const { accesso } = useAuth();
+  //  Servono due sì: il permesso, e che il titolare non abbia nascosto la
+  //  pagina a questa persona (crm/permessi.ts, `nascoste`).
   const puoVedere = (v: VoceMenu) => {
+    if (!accesso.vede(v.url)) return false;
     const p = permessoDiVoce(v);
     return !p || puo(p);
   };
@@ -1449,6 +1453,7 @@ export function GuardiaPagina({
 }) {
   const location = useLocation();
   const puo = usePuo();
+  const { accesso } = useAuth();
   //  L'indirizzo cambia a ogni navigazione: il permesso si ricalcola con lui,
   //  altrimenti la prima pagina aperta deciderebbe per tutte le successive.
   const richiesto = permesso ?? permessoDiPagina(location.pathname);
@@ -1456,6 +1461,30 @@ export function GuardiaPagina({
   //  per tutti. Si calcola comunque — è una riga — così la si ha pronta senza
   //  un secondo ramo dentro il disegno.
   const casa = paginaIniziale(puo);
+
+  //  ── LA PAGINA NASCOSTA DAL TITOLARE ──────────────────────────────────
+  //   Non è un permesso che manca: è una scelta, presa nella scheda del
+  //   collaboratore («Pagine che vede»). Si dice così, senza mandarlo a
+  //   chiedere un permesso che non c'entra.
+  if (!accesso.vede(location.pathname)) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center p-6">
+        <div className="max-w-md rounded-lg border border-border bg-card p-6 text-center">
+          <Lock className="mx-auto h-8 w-8 text-muted-foreground" />
+          <h2 className="mt-3 text-[15px] font-semibold">Questa pagina non è per te</h2>
+          <p className="mt-1.5 text-[13px] text-muted-foreground">
+            L&apos;amministratore l&apos;ha tolta dalle pagine che vedi. Se ti serve per lavorare,
+            chiedi a lui di riaccenderla.
+          </p>
+          {casa !== location.pathname && (
+            <Button asChild size="sm" variant="outline" className="mt-4 h-8 text-[12px]">
+              <Link to={casa}>Torna al tuo lavoro</Link>
+            </Button>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   if (!richiesto || puo(richiesto)) return <>{children}</>;
 
