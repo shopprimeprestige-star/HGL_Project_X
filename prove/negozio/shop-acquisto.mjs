@@ -439,6 +439,8 @@ export async function prove(mod, { c, gruppo, radice }) {
   const testo = leggibile(base);
   c("il disegno non è vuoto e non porta «undefined», «null», «NaN» né «[object»", [true, false], [base.length > 200, /undefined|\bnull\b|NaN|\[object/.test(base)]);
   c("un solo H1, con il nome del prodotto", [1, alfa.nome], [conta(base, "<h1"), leggibile((base.match(/<h1[^>]*>([\s\S]*?)<\/h1>/) ?? [])[1] ?? "")]);
+  // misura del collaudo E18 (T11-bersagli): sul telefono il collegamento della categoria sta 4 px sotto la foto (bersaglio 44 px contro bersaglio): almeno 8 px di distanza
+  c("il collegamento della categoria (area 44) sta ad almeno 8 px dalla foto sopra: `mt-2`, non `mt-1`", [true, false], (() => { const l = (base.match(/<a [^>]*>(?:(?!<\/a>)[\s\S])*<\/a>/g) ?? []).find((x) => x.includes(alfa.categorie[0].nome)) ?? ""; return [classi(l).includes("mt-2"), classi(l).includes("mt-1")]; })());
   c("l'eyebrow è il nome della categoria (dal server), PRIMA dell'H1", [true, true], [testo.includes(alfa.categorie[0].nome), base.indexOf(alfa.categorie[0].nome) < base.indexOf("<h1")]);
   c("la riga di presentazione (dal server) sta dopo l'H1", [true, true], [testo.includes(alfa.rigaPresentazione), base.indexOf(alfa.rigaPresentazione) > base.indexOf("</h1>")]);
   c("il prezzo è scritto con «IVA inclusa» (da testi-shop), e il prezzo non è mai «da calcolare»", [true, false], [testo.includes(`${formatta(alfa.prezzoDaCent)} ${T.carrello.ivaInclusa}`.replace(/\s+/g, " ")) || /Da [\d.,]+\s*€ IVA inclusa/.test(testo), /da calcolare/i.test(testo)]);
