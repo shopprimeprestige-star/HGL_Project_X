@@ -10,6 +10,7 @@ import {
   Hourglass,
   MessageCircle,
   MoreVertical,
+  Send,
   Phone,
   Sparkles,
   Trash2,
@@ -62,6 +63,7 @@ import { dataDi, eRicontatto, esitoDi } from "./ricontatti";
 import { giornoDiRoma } from "./giorno";
 import { attaccataAllaPrecedente } from "./stile";
 import { ID_CODA, unisciConCoda } from "./invioPonte";
+import { ScriviDalPonte } from "./ScriviDalPonte";
 import type { ConversazioneProps } from "./tipi";
 
 /** Il giorno di calendario a Roma («2026-10-28»): il CRM si legge con l'ora italiana da qualunque fuso. */
@@ -122,6 +124,8 @@ export function Conversazione({
   //  risposta AI, il tasto «Rispondi con AI», «Da rispondere» e il ripiego sulle
   //  24 ore non vedono mai la coda (una bolla in coda non è una risposta).
   const coda = api.ponte?.coda;
+  //  Il foglio «Scrivi un messaggio» della sezione Baileys (`modoPonte`).
+  const [scriviAperto, setScriviAperto] = useState(false);
   const voci = useMemo(() => unisciConCoda(messaggi, coda ?? []), [messaggi, coda]);
   const bolleCoda = useMemo(
     () => new Map((coda ?? []).map((b) => [`${ID_CODA}${b.id}`, b])),
@@ -752,12 +756,36 @@ export function Conversazione({
             />
           )}
           {modoPonte ? (
-            //  Sezione «WhatsApp Baileys»: sola lettura (SPEC, risposta del titolare 13/11/2026).
-            //  Niente `api.ponte`, niente eleggibilità: la casella è sempre spenta.
+            //  Sezione «WhatsApp Baileys». Dal 09/12/2026 (richiesta del titolare) si scrive anche da
+            //  qui, con qualunque finestra: il testo parte dal numero del telefono passando dal Mac
+            //  (`api.ponte`, la coda della commessa 2026-10-30-ponte-invio-manuale, con i suoi limiti:
+            //  solo chi ha già scritto, niente STOP, 20 al giorno, uno ogni 20 s).
             <div className="shrink-0 bg-card border-t border-border pb-[env(safe-area-inset-bottom)]">
-              <p className="px-3 py-3 text-center text-[13px] text-muted-foreground md:px-4">
-                Per rispondere usa WhatsApp sul telefono o la chat del CRM
-              </p>
+              {api.ponte ? (
+                <div className="flex items-center justify-between gap-2 px-3 py-2 md:px-4">
+                  <p className="text-[13px] text-muted-foreground">
+                    Parte dal tuo numero WhatsApp, anche a finestra chiusa
+                  </p>
+                  <Button
+                    type="button"
+                    onClick={() => setScriviAperto(true)}
+                    className="min-h-11 shrink-0 gap-1.5 text-[13px]"
+                  >
+                    <Send className="h-4 w-4" aria-hidden />
+                    Scrivi un messaggio
+                  </Button>
+                  <ScriviDalPonte
+                    key={attiva?.phone ?? ""}
+                    api={api.ponte}
+                    aperto={scriviAperto}
+                    onAperto={setScriviAperto}
+                  />
+                </div>
+              ) : (
+                <p className="px-3 py-3 text-center text-[13px] text-muted-foreground md:px-4">
+                  Per rispondere usa WhatsApp sul telefono o la chat del CRM
+                </p>
+              )}
             </div>
           ) : ai.attivo ? (
             ai.modo === "rispiega" ? (
