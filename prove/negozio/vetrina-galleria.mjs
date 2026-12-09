@@ -1,6 +1,7 @@
 /** ── VETRINA V1 · T78 · LA GALLERIA DELLA SCHEDA: ORDINE E CONTROLLI ─────────
- *  `src/shop/cms/vetrina-galleria.ts` (funzioni pure, nessun browser). Criterio V1-S2: la foto di scala è la SECONDA;
- *  un video senza copertina non si mostra; con UNA foto sola nessuna freccia, puntino o miniatura.
+ *  `src/shop/cms/vetrina-galleria.ts` (funzioni pure, nessun browser). Criterio V1-S2: la foto di scala è la SECONDA (E18 C-7: tranne nelle patch
+ *  con la foto del colore alla luce, che è seconda, e la scala terza); un video senza copertina non si mostra; con UNA foto sola nessuna freccia,
+ *  puntino o miniatura.
  *  ⚠️ «Una foto = nessun controllo» ha UNA sola fonte: `controlliGalleria` di `vetrina-interazioni.ts` (T105). Qui si prova che
  *  `controlli(n)` la usa e non la riscrive. Dati inventati (`_dati-vetrina.mjs`), testi da `src/landing/testi-shop.ts`. */
 import { readFileSync } from "node:fs";
@@ -19,7 +20,7 @@ export async function prove(mod, { c, gruppo, radice }) {
   // ── ordinaGalleria: l'ordine di §4.4.3 ──
   const piena = G.ordinaGalleria(alfa.media);
   c("principale, scala, foto 2-5, video: sette diapositive; la confezione resta fuori", ["principale", "scala", "foto2", "foto3", "foto4", "foto5", "video"], slotDi(piena));
-  c("la foto di scala è la SECONDA (V1-S2)", "scala", slotDi(piena)[1]);
+  c("senza `tipo` (o senza la foto del colore) la foto di scala è la SECONDA (V1-S2)", "scala", slotDi(piena)[1]);
   c("le foto hanno le tre misure, il video il file e la copertina", [true, true], [piena.slice(0, 6).every((d) => d.tipo === "foto" && d.src.w480 && d.src.w960 && d.src.w1600), piena[6].tipo === "video" && !!piena[6].video && !!piena[6].copertina]);
   c("ogni diapositiva porta id e descrizione (alt) del suo media", true, piena.every((d) => { const m = alfa.media.find((x) => x.id === d.id); return !!m && d.alt === m.alt; }));
 
@@ -39,6 +40,31 @@ export async function prove(mod, { c, gruppo, radice }) {
     const r = G.ordinaGalleria(doppia).filter((d) => d.slot === "principale");
     return r.map((d) => (d.id === "patch-prova-alfa-principale" ? "principale" : d.id));
   })());
+
+  // ── E18 · C-7, V-32: nelle patch la prova del colore sale (la foto con ruolo `colore_luce` è la seconda, la scala la terza) ──
+  const conLuce = (slot, extra = {}) => copia(alfa.media).map((m) => (m.slot === slot ? { ...m, sottoRuolo: "colore_luce", ...extra } : m));
+  const OGGI = slotDi(piena);
+  c("patch con una foto «colore alla luce» (foto3): principale, colore, scala, poi le altre foto e il video", ["principale", "foto3", "scala", "foto2", "foto4", "foto5", "video"], slotDi(G.ordinaGalleria(conLuce("foto3"), "patch")));
+  c("…qualunque sia lo slot 2-5 e `ordine` (foto5 con `ordine` alto: resta la seconda)", ["principale", "foto5", "scala"], slotDi(G.ordinaGalleria(conLuce("foto5", { ordine: 99 }), "patch")).slice(0, 3));
+  c("la stessa patch senza `tipo`, con un altro tipo o con un tipo sconosciuto: l'ordine di oggi (la scala seconda)", [OGGI, OGGI, OGGI, OGGI], [G.ordinaGalleria(conLuce("foto3")), G.ordinaGalleria(conLuce("foto3"), "cura"), G.ordinaGalleria(conLuce("foto3"), "kit"), G.ordinaGalleria(conLuce("foto3"), "pizza")].map(slotDi));
+  c("patch SENZA foto con quel ruolo: l'ordine di oggi (nessun dato nuovo, nessun cambiamento)", OGGI, slotDi(G.ordinaGalleria(alfa.media, "patch")));
+  c("il ruolo `colore_luce` sulla scala, sulla principale o sul video non sposta niente (conta solo sulle foto 2-5)", [OGGI, OGGI, OGGI], ["scala", "principale", "video"].map((s) => slotDi(G.ordinaGalleria(conLuce(s), "patch"))));
+  c("un altro ruolo (`retro_base`, `macro_attaccatura`, `altro`) sulle foto 2-5: l'ordine di oggi", [OGGI, OGGI, OGGI], ["retro_base", "macro_attaccatura", "altro"].map((r) => slotDi(G.ordinaGalleria(copia(alfa.media).map((m) => (m.slot === "foto3" ? { ...m, sottoRuolo: r } : m)), "patch"))));
+  c("la foto del colore senza `src` (o senza una delle tre misure) non c'è e non cambia l'ordine delle altre: la scala resta seconda", ["principale", "scala", "foto2", "foto4", "foto5", "video"], slotDi(G.ordinaGalleria(conLuce("foto3", { src: null }), "patch")));
+  c("…nemmeno con una misura vuota", ["principale", "scala", "foto2", "foto4", "foto5", "video"], slotDi(G.ordinaGalleria(conLuce("foto3", { src: { ...alfa.media.find((m) => m.slot === "foto3").src, w960: "" } }), "patch")));
+  c("doppione di slot: il secondo media di foto3 (quello con `colore_luce`) è scartato come sempre e non sale", OGGI, (() => {
+    const doppia = [...copia(alfa.media), { ...copia(alfa.media).find((m) => m.slot === "foto3"), id: "zzz-doppione", ordine: 9, sottoRuolo: "colore_luce" }];
+    return slotDi(G.ordinaGalleria(doppia, "patch"));
+  })());
+  c("doppione di slot: se è il PRIMO a portare `colore_luce` sale, il doppione resta fuori", [["principale", "foto3", "scala", "foto2", "foto4", "foto5", "video"], 1], (() => {
+    const doppia = [...conLuce("foto3"), { ...copia(alfa.media).find((m) => m.slot === "foto3"), id: "zzz-doppione", ordine: 9 }];
+    const r = G.ordinaGalleria(doppia, "patch");
+    return [slotDi(r), r.filter((d) => d.slot === "foto3").length];
+  })());
+  c("due foto del colore: sale una sola, la prima per `ordine` (foto4); l'altra resta fra le foto 2-5", ["principale", "foto4", "scala", "foto2", "foto3", "foto5", "video"], slotDi(G.ordinaGalleria(conLuce("foto2").map((m) => (m.slot === "foto4" ? { ...m, sottoRuolo: "colore_luce", ordine: -1 } : m)), "patch")));
+  c("patch senza foto principale: la foto del colore apre la galleria, poi la scala", ["foto3", "scala"], slotDi(G.ordinaGalleria(conLuce("foto3").filter((m) => m.slot !== "principale"), "patch")).slice(0, 2));
+  c("l'ordine dei media in ingresso non conta nemmeno con la foto del colore", slotDi(G.ordinaGalleria(conLuce("foto3"), "patch")), slotDi(G.ordinaGalleria(conLuce("foto3").reverse(), "patch")));
+  c("con la foto del colore le diapositive sono le stesse (nessuna in più, nessuna in meno) e ognuna ha il suo id", [OGGI.length, true], (() => { const r = G.ordinaGalleria(conLuce("foto3"), "patch"); return [r.length, new Set(r.map((d) => d.id)).size === r.length && r.every((d) => piena.some((p) => p.id === d.id))]; })());
 
   // ── il video: solo con la copertina ──
   const senzaCopertina = (v) => copia(alfa.media).map((m) => (m.slot === "video" ? { ...m, ...v } : m));
