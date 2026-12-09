@@ -95,18 +95,13 @@ export function ripulisciScelta(
   return fuori;
 }
 
-/** Il prezzo della barra: quello della variante scelta, dal server. Senza scelta e con cifre diverse non c'è un solo prezzo da dire («—»: mai un «da» senza la parola). */
+/** Il prezzo della barra: quello della variante scelta, dal server; senza scelta il «da» del prodotto (la barra aggiunge «Da» se le cifre sono diverse, come la pagina). */
 function prezzoBarra(
   prodotto: ProdottoPubblico,
   variante: ProdottoPubblico["varianti"][number] | null,
 ): PrezzoVista {
-  if (variante)
-    return prezzoValido(variante.prezzoCent)
-      ? { tipo: "cifra", cent: variante.prezzoCent }
-      : { tipo: "assente" };
-  return !cardDaPubblico(prodotto).prezziDiversi && prezzoValido(prodotto.prezzoDaCent)
-    ? { tipo: "cifra", cent: prodotto.prezzoDaCent }
-    : { tipo: "assente" };
+  const cent = variante ? variante.prezzoCent : prodotto.prezzoDaCent;
+  return prezzoValido(cent) ? { tipo: "cifra", cent } : { tipo: "assente" };
 }
 
 /** `key={slug}`: A → B → A non lascia a B la scelta, la striscia «è nel carrello» o il pannello di A. */
@@ -187,6 +182,7 @@ function SchedaVista({
           <BarraAcquisto
             nome={prodotto.nome}
             prezzo={prezzoBarra(prodotto, acquisto.variante)}
+            conDa={!acquisto.variante && cardDaPubblico(prodotto).prezziDiversi}
             formatta={formatta}
             foto={prodotto.media.find((m) => m.slot === "principale")?.src ?? null}
             esaurito={acquisto.esaurito}

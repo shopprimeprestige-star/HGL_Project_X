@@ -256,7 +256,10 @@ export async function prove(_mod, { c, gruppo, radice }) {
     c("la cura e il kit: nessun box della consulenza e nessun pop-up (solo patch)", [0, 0, 0, 0], [conta(apri(shampoo).html(), "<box-consulenza"), conta(k.html(), "<box-consulenza"), conta(apri(shampoo).html(), "<popup-uscita"), conta(k.html(), "<popup-uscita")]);
 
     // ════ 2 · LA SCELTA: DELLA PAGINA, ZERO ALL'INIZIO, RIPULITA, LA STESSA PER BARRA E BLOCCO ═══════════════
-    c("all'inizio nessuna scelta: il blocco e la barra non hanno variante, il prezzo della barra è «—» perché le varianti costano cifre diverse (mai un «da» senza la parola)", [{}, null, true], [blocco.props.scelta, blocco.props.acquisto.variante, leggibile(htmlA.slice(htmlA.indexOf('data-barra-fissa="acquisto"'))).includes("—")]);
+    c("all'inizio nessuna scelta: il blocco e la barra non hanno variante", [{}, null], [blocco.props.scelta, blocco.props.acquisto.variante]);
+    // difetto A (collaudo E18): con cifre diverse la barra dice «Da 120,00 €» come la pagina, mai «—» (la parola «Da» c'è: mai un «da» senza la parola)
+    const testoBarraA = leggibile(htmlA.slice(htmlA.indexOf('data-barra-fissa="acquisto"')));
+    c("nulla scelto e cifre diverse: la barra dice «Da …» col prezzo più basso, come la pagina, e NON «—»", [true, false], [testoBarraA.includes(P.card.da.replace("{prezzo}", formatta(alfa.prezzoDaCent))), testoBarraA.includes("—")]);
     const castano = alfa.opzioni[0].valori[1].valore;
     const sceltaCastano = { [alfa.opzioni[0].nome]: castano };
     a.agisci(() => a.uno("BloccoAcquisto").props.onScegli(sceltaCastano));

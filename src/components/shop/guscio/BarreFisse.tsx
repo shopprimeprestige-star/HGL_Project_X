@@ -21,7 +21,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefO
 import { Link } from "@tanstack/react-router";
 import { FotoShop } from "@/components/shop/FotoShop";
 import { ATTRIBUTO_BOTTONE } from "@/components/shop/guscio/attributo-barra";
-import { TESTI_SHOP } from "@/landing/testi-shop";
+import { TESTI_PROVVISORI, TESTI_SHOP, riempi } from "@/landing/testi-shop";
 import { spazioRiservato } from "@/shop/cms/vetrina-barre";
 import { barraCarrello, testoPrezzo, type PrezzoVista } from "@/shop/cms/vetrina-carrello";
 import type { MisureFoto } from "@/shop/cms/vetrina-foto";
@@ -245,6 +245,8 @@ interface PropsAcquisto {
   prezzo: PrezzoVista;
   /** Centesimi → «289,00 €». */
   formatta: (cent: number) => string;
+  /** Nessuna variante scelta e cifre diverse: la cifra è la più bassa e si dice «Da …», come nella pagina. */
+  conDa?: boolean;
   /** Le misure della foto della variante; senza, nessuna miniatura. */
   foto?: Partial<MisureFoto> | null;
   esaurito?: boolean;
@@ -256,7 +258,7 @@ interface PropsAcquisto {
   onAggiungi: () => void;
 }
 
-export function BarraAcquisto({ nome, prezzo, formatta, foto, esaurito = false, aggiunto = false, spenta = false, onAggiungi }: PropsAcquisto) {
+export function BarraAcquisto({ nome, prezzo, formatta, conDa = false, foto, esaurito = false, aggiunto = false, spenta = false, onAggiungi }: PropsAcquisto) {
   const { rif, copre } = useBlocchiCoprono(true, MARGINE_ALTO_SCHEDA);
   const vaiAlCarrello = aggiunto && !esaurito && !spenta;
   const visibile = vaiAlCarrello || !copre;
@@ -268,7 +270,7 @@ export function BarraAcquisto({ nome, prezzo, formatta, foto, esaurito = false, 
       <FotoShop foto={foto} alt="" uso="miniaturaBarra" trattamento="isolata" className="h-12 w-12 shrink-0 rounded-md max-[359.98px]:hidden" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm leading-5 text-ink-muted">{nome}</p>
-        <p className="text-base font-semibold leading-[22px] tabular-nums text-ink">{testoPrezzo(prezzo, formatta)}</p>
+        <p className="text-base font-semibold leading-[22px] tabular-nums text-ink">{conDa && prezzo.tipo === "cifra" ? riempi(TESTI_PROVVISORI.card.da, { prezzo: testoPrezzo(prezzo, formatta) }) : testoPrezzo(prezzo, formatta)}</p>
       </div>
       {vaiAlCarrello ? (
         <Link to="/shop/carrello" className={BOTTONE}>
