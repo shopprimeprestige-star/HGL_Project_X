@@ -220,19 +220,32 @@ export async function prove(mod, { c, gruppo, radice }) {
   const reso = {};
   for (const uso of ["galleria", "miniaturaGalleria", "miniaturaBarra", "correlato"]) for (const t of ["isolata", "scena"]) reso[`${uso}/${t}`] = await disegna(radice, { ...FOTO_ALT, uso, trattamento: t });
   const classiDi = (html) => [...html.matchAll(/\sclass="([^"]*)"/g)].flatMap((m) => m[1].split(/\s+/)).filter(Boolean);
-  const G = "linear-gradient(to_right,transparent,#000_4%,#000_96%,transparent),linear-gradient(to_bottom,transparent,#000_4%,#000_96%,transparent)";
   const SF = [
-    `supports-[mask-image:linear-gradient(#000,#000)]:[mask-image:${G}]`,
+    "[--sfuma:linear-gradient(to_right,transparent,#000_4%,#000_96%,transparent),linear-gradient(to_bottom,transparent,#000_4%,#000_96%,transparent)]",
+    "supports-[mask-image:linear-gradient(#000,#000)]:[mask-image:var(--sfuma)]",
     "supports-[mask-image:linear-gradient(#000,#000)]:[mask-composite:intersect]",
-    `supports-[-webkit-mask-image:linear-gradient(#000,#000)]:[-webkit-mask-image:${G}]`,
+    "supports-[-webkit-mask-image:linear-gradient(#000,#000)]:[-webkit-mask-image:var(--sfuma)]",
     "supports-[-webkit-mask-image:linear-gradient(#000,#000)]:[-webkit-mask-composite:source-in]",
   ];
   const hIso = reso["galleria/isolata"], hScena = reso["galleria/scena"];
   const clIso = classiDi(hIso);
-  c("isolata, nel markup reso: fusione multiply, adattamento contain e le quattro regole di sfumatura (standard e -webkit-, dentro supports-)", [true, true, []], [
+  c("isolata, nel markup reso: fusione multiply, adattamento contain e la sfumatura scritta una volta (--sfuma) e le quattro regole (standard e -webkit-, dentro supports-)", [true, true, []], [
     clIso.includes("mix-blend-multiply"), clIso.includes("object-contain"), SF.filter((k) => !clIso.includes(k))]);
-  c("isolata: palco col margine del 6 % (88 % di lato) nel riquadro grande, del 4 % (92 %) in miniatura e nel correlato", [["inset-[6%]", "h-[88%]", "w-[88%]"], ["inset-[4%]", "h-[92%]", "w-[92%]"], ["inset-[4%]", "h-[92%]", "w-[92%]"], ["inset-[4%]", "h-[92%]", "w-[92%]"]],
-    ["galleria", "miniaturaGalleria", "miniaturaBarra", "correlato"].map((u) => classiDi(reso[`${u}/isolata`]).filter((k) => /^(inset|h|w)-\[\d+%\]$/.test(k))));
+  const forma = (u) => classiDi(reso[`${u}/isolata`]).filter((k) => /^(inset|max-h|max-w)-\[\d+%\]$/.test(k));
+  c("isolata: margine del 6 % (la foto al più 88 % del riquadro) nel riquadro grande, del 4 % (92 %) in miniatura e nel correlato", [["inset-[6%]", "max-h-[88%]", "max-w-[88%]"], ["inset-[4%]", "max-h-[92%]", "max-w-[92%]"], ["inset-[4%]", "max-h-[92%]", "max-w-[92%]"], ["inset-[4%]", "max-h-[92%]", "max-w-[92%]"]],
+    ["galleria", "miniaturaGalleria", "miniaturaBarra", "correlato"].map(forma));
+  c("isolata: l'immagine ha la SUA forma, centrata (m-auto h-auto w-auto) e NON la scatola quadrata del palco (niente h-[88%]/w-[88%]/h-full/w-full)", [true, [], []], [
+    ["m-auto", "h-auto", "w-auto"].every((k) => clIso.includes(k)), clIso.filter((k) => /^(h|w)-(full|\[\d+%\])$/.test(k)), classiDi(reso["miniaturaGalleria/isolata"]).filter((k) => /^(h|w)-(full|\[\d+%\])$/.test(k))]);
+  // la maschera e la fusione stanno sull'ELEMENTO <img> (il bordo vero del file), non sul contenitore (gruppo: spezzerebbe `multiply`)
+  const elementi = (html) => ({ riquadro: (html.match(/<span\b[^>]*\sclass="([^"]*)"/) ?? [])[1] ?? "", img: (html.match(/<img\b[^>]*\sclass="([^"]*)"/) ?? [])[1] ?? "" });
+  const eIso = elementi(hIso);
+  const dellaSfumatura = /mask|supports-|--sfuma|mix-blend|isolate/;
+  c("isolata: maschera, sfumatura e fusione sono sull'<img> e NON sul riquadro che la contiene", [true, true, false], [
+    SF.every((k) => eIso.img.split(/\s+/).includes(k)) && eIso.img.split(/\s+/).includes("mix-blend-multiply"), eIso.img.includes("m-auto"), dellaSfumatura.test(eIso.riquadro)]);
+  c("…in ogni uso della scheda (grande, miniatura galleria, miniatura barra, correlato)", [], ["galleria", "miniaturaGalleria", "miniaturaBarra", "correlato"].filter((u) => {
+    const e = elementi(reso[`${u}/isolata`]);
+    return !(SF.every((k) => e.img.split(/\s+/).includes(k)) && e.img.includes("mix-blend-multiply") && !dellaSfumatura.test(e.riquadro));
+  }));
   c("isolata: sulla tinta del pannello (#EFF2F5 = --light-panel, senza la griglia di .bg-light-panel), mai object-cover né brand-velo-10", [true, false, false, false], [
     clIso.includes("bg-[var(--light-panel)]"), clIso.includes("bg-light-panel"), /object-cover/.test(hIso), /brand-velo/.test(hIso)]);
   const clScena = classiDi(hScena);
@@ -260,13 +273,17 @@ export async function prove(mod, { c, gruppo, radice }) {
   const daClassi = (classi) => compile("@tailwind utilities;").then((r) => r.build(classi));
   const cssIso = await daClassi(clIso);
   const cssScena = await daClassi(clScena);
-  c("Tailwind, sulle classi dell'isolata: mix-blend-mode multiply, object-fit contain, maschera standard e -webkit- con intersezione, ognuna dentro un @supports", [true, true, true, true, true, true], [
-    /mix-blend-mode:\s*multiply/.test(cssIso), /object-fit:\s*contain/.test(cssIso),
-    /@supports \(mask-image:linear-gradient\(#000,#000\)\)\s*\{\s*mask-image:\s*linear-gradient\(to right,transparent,#000 4%,#000 96%,transparent\),linear-gradient\(to bottom,transparent,#000 4%,#000 96%,transparent\)/.test(cssIso),
+  c("Tailwind, sulle classi dell'isolata: mix-blend-mode multiply, object-fit contain, la sfumatura in --sfuma, maschera standard e -webkit- con intersezione, ognuna dentro un @supports", [true, true, true, true, true, true, true], [
+    /mix-blend-mode:\s*multiply/.test(cssIso), /object-fit:\s*contain/.test(cssIso), /--sfuma:\s*linear-gradient\(to right,transparent,#000 4%,#000 96%,transparent\),linear-gradient\(to bottom,transparent,#000 4%,#000 96%,transparent\)/.test(cssIso),
+    /@supports \(mask-image:linear-gradient\(#000,#000\)\)\s*\{\s*mask-image:\s*var\(--sfuma\)/.test(cssIso),
     /@supports \(mask-image:linear-gradient\(#000,#000\)\)\s*\{\s*mask-composite:\s*intersect/.test(cssIso),
-    /@supports \(-webkit-mask-image:linear-gradient\(#000,#000\)\)\s*\{\s*-webkit-mask-image:\s*linear-gradient\(to right/.test(cssIso),
+    /@supports \(-webkit-mask-image:linear-gradient\(#000,#000\)\)\s*\{\s*-webkit-mask-image:\s*var\(--sfuma\)/.test(cssIso),
     /@supports \(-webkit-mask-image:linear-gradient\(#000,#000\)\)\s*\{\s*-webkit-mask-composite:\s*source-in/.test(cssIso)]);
   c("…senza [data-shop-v1] davanti (nessun selettore dentro l'attributo) e la scena non produce né fusione né maschera né cover", [false, false, false], [/data-shop-v1/.test(cssIso), /mix-blend|mask|object-fit:\s*cover/.test(cssScena), /data-shop-v1/.test(cssScena)]);
+  // lo scanner di Tailwind legge il SORGENTE (non il markup): se un nome non è scritto per intero nel file, la classe non esiste nel CSS vero
+  const { Scanner } = requireQui("@tailwindcss/oxide");
+  const trovate = new Set(new Scanner({ sources: [{ base: radice, pattern: "src/components/shop/FotoShop.tsx", negated: false }] }).scan());
+  c("lo scanner di Tailwind trova nel sorgente di FotoShop tutte le classi dell'isolata (anche con la sfumatura in --sfuma)", [], [...clIso, ...clScena].filter((k) => !trovate.has(k)));
   const stili_css = readFileSync(join(radice, "src/styles.css"), "utf8");
   c("`styles.css` non ha né `multiply` né `mask-image`: gli stili della foto stanno solo nei componenti (regola 13 di vetrina-regole)", false, /multiply|mask-image/.test(stili_css));
   const sorgFoto = readFileSync(join(radice, "src/components/shop/FotoShop.tsx"), "utf8");
