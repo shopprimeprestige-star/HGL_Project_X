@@ -31,7 +31,7 @@ const FILO = "border-[#0A1430]/15";
 
 /** Una riga da accordion: titolo dentro un titolo (H2 o H3) con un solo bottone, riga alta almeno 56 px, freccia che gira (ferma con movimento ridotto).
  *  Il pannello chiuso resta nel disegno (`hidden`) e si apre con il bottone. L'anello del fuoco è quello dello shop: 2 px, scarto 2, azzurro. */
-function RigaAccordion({ titolo, livello, aperta = false, children }: { titolo: string; livello: 2 | 3; aperta?: boolean; children: ReactNode }) {
+export function RigaAccordion({ titolo, livello, aperta = false, children }: { titolo: string; livello: 2 | 3; aperta?: boolean; children: ReactNode }) {
   const id = useId();
   const [aperto, setAperto] = useState(aperta);
   const Titolo = livello === 2 ? "h2" : "h3";
