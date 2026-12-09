@@ -65,7 +65,7 @@ import {
   type ComponentType,
   type ReactNode,
 } from "react";
-import { AlertTriangle, Euro, Megaphone, Ruler, Trophy } from "lucide-react";
+import { AlertTriangle, ChevronDown, Megaphone, Ruler, Trophy } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -81,15 +81,7 @@ import { cn } from "@/lib/utils";
 //   continua a scorporare l'imposta dal prezzo, che è un conto, non una domanda.
 import { MODO_IVA_PREDEFINITO, conIvaBool, contoIva } from "./iva";
 import { useCRM } from "./CRMContext";
-import {
-  CLASSE_AREA,
-  CLASSE_CAMPO,
-  CampoFinestra,
-  Finestra,
-  NotaFinestra,
-  Pillola,
-  SezioneFinestra,
-} from "./ui/Finestra";
+import { CLASSE_AREA, CLASSE_CAMPO, CampoFinestra, Finestra, NotaFinestra } from "./ui/Finestra";
 import { CLASSE_BADGE_STATO, CLASSI_BADGE, classiStato, eur } from "./ui";
 //  ── COME SI LEGGE UNA CIFRA SCRITTA IN ITALIANO ───────────────────────────
 //   `leggiEuro`/`scriviEuro` esistono già e stanno nella finestra dell'incasso
@@ -383,6 +375,43 @@ function Interruttore({
    5. LA FINESTRA
    ═════════════════════════════════════════════════════════════════════════ */
 
+/** Una risposta grande da toccare (finestra semplice, 09/12/2026). */
+function Scelta({
+  attiva,
+  onClick,
+  titolo,
+  sotto,
+}: {
+  attiva: boolean;
+  onClick: () => void;
+  titolo: string;
+  sotto: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={attiva}
+      className={cn(
+        "flex min-h-[60px] flex-col items-center justify-center gap-0.5 rounded-xl border px-2 py-2 text-center transition-colors",
+        attiva
+          ? "border-slate-900 bg-slate-900 text-white"
+          : "border-slate-200 bg-white text-slate-900 hover:bg-slate-50",
+      )}
+    >
+      <span className="text-[13.5px] font-semibold leading-tight">{titolo}</span>
+      <span
+        className={cn(
+          "text-[11px] leading-tight tabular-nums",
+          attiva ? "text-slate-300" : "text-slate-500",
+        )}
+      >
+        {sotto}
+      </span>
+    </button>
+  );
+}
+
 export function ChiusuraDialog({
   aperta,
   onChiudi,
@@ -440,6 +469,14 @@ export function ChiusuraDialog({
    *   viceversa): non possono non tornare.
    */
   const [contanti, setContanti] = useState("");
+  /** Le tre risposte della finestra semplice (09/12/2026). `parte` resta
+   *  scelta anche se la cifra battuta coincide col totale o con zero: chi ha
+   *  toccato «Una parte» vuole vedere il campo. */
+  const [parteScelta, setParteScelta] = useState(false);
+  const [modoPagamento, setModoPagamento] = useState<"tracciato" | "contanti" | "misto">(
+    "tracciato",
+  );
+  const [dettagli, setDettagli] = useState(false);
   /* ── ⚠️ E NEMMENO LO SCONTO ────────────────────────────────────────────
      Stessa richiesta, stesso motivo: qui si scrive QUANTO DEVE PAGARE, cioè la
      cifra a cui si è chiuso. Un secondo campo che toglieva qualcosa al primo
@@ -514,6 +551,10 @@ export function ChiusuraDialog({
     //   l'altro: lasciato acceso dalla pratica di prima, i contanti di un
     //   altro finirebbero in cassa senza che nessuno li abbia scritti.
     setContanti("");
+    setModoPagamento("tracciato");
+    setParteScelta(false);
+    //  «Altri dettagli» si apre da solo se dentro c'è già qualcosa di salvato.
+    setDettagli(!!d.suMisura?.attivo || !!d.extraDaChiedere?.serve || !!d.chiusura?.note);
     setToccato(false);
     setSuMisura(!!d.suMisura?.attivo);
     setNoteMisura(d.suMisura?.note ?? "");
@@ -544,7 +585,7 @@ export function ChiusuraDialog({
   //  chiusura del guscio condiviso.
   useEffect(() => {
     if (!aperta) return;
-    const t = setTimeout(() => campoAcconto.current?.select(), 60);
+    const t = setTimeout(() => campoTotale.current?.select(), 60);
     return () => clearTimeout(t);
   }, [aperta]);
 
@@ -575,7 +616,12 @@ export function ChiusuraDialog({
      *  il prezzo della pratica non c'entrava.
      *  Il tetto resta il totale: più di quello che il cliente paga non si può
      *  prendere, né in contanti né in altro modo. */
-    const inContanti = Math.min(Math.max(0, leggiEuro(contanti)), conto.totale);
+    const inContanti =
+      modoPagamento === "contanti"
+        ? conto.totale
+        : modoPagamento === "misto"
+          ? Math.min(Math.max(0, leggiEuro(contanti)), conto.totale)
+          : 0;
     return {
       pattuito: t,
       conto,
@@ -585,12 +631,50 @@ export function ChiusuraDialog({
       contanti: inContanti,
       tracciato: Math.max(0, conto.totale - inContanti),
     };
-  }, [totale, acconto, modoIva, contanti]);
+  }, [totale, acconto, modoIva, contanti, modoPagamento]);
+
+  const sceltaAcconto: "tutto" | "parte" | "niente" = parteScelta
+    ? "parte"
+    : conti.totale > 0 && conti.acconto === conti.totale
+      ? "tutto"
+      : conti.acconto === 0
+        ? "niente"
+        : "parte";
 
   const scriviImporto = (set: (v: string) => void) => (v: string) => {
     setToccato(true);
     set(v);
   };
+
+  /** Con «Tutto» scelto, l'acconto segue il prezzo mentre lo si corregge. */
+  const cambiaTotale = (v: string) => {
+    if (sceltaAcconto === "tutto") setAcconto(v);
+    scriviImporto(setTotale)(v);
+  };
+  const scegliTutto = () => {
+    setParteScelta(false);
+    scriviImporto(setAcconto)(totale);
+  };
+  const scegliNiente = () => {
+    setParteScelta(false);
+    scriviImporto(setAcconto)("0");
+  };
+  const scegliParte = () => {
+    setParteScelta(true);
+    if (sceltaAcconto !== "parte") {
+      scriviImporto(setAcconto)(conti.totale > 0 ? scriviEuro(Math.round(conti.totale / 2)) : "");
+    }
+    setTimeout(() => campoAcconto.current?.select(), 30);
+  };
+
+  const riassuntoDettagli = [
+    suMisura && "su misura",
+    extra &&
+      (leggiEuro(extraImporto) > 0 ? `${eur(leggiEuro(extraImporto))} da chiedere` : "soldi extra"),
+    note.trim() && "note",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   const salva = async () => {
     if (!lead || !stato || salvando || inCorso.current) return;
@@ -620,6 +704,7 @@ export function ChiusuraDialog({
     //   discussione è col cliente davanti.
     if (conti.acconto < 0 || conti.totale < 0) {
       toast.error("Un importo negativo non esiste: controlla il segno meno.");
+      if (conti.acconto < 0) setParteScelta(true);
       (conti.acconto < 0 ? campoAcconto : campoTotale).current?.focus();
       return;
     }
@@ -628,12 +713,14 @@ export function ChiusuraDialog({
       //  totale meno acconto, e un saldo negativo si presenta da solo alla
       //  consegna, sotto forma di "resta -300 €" che nessuno sa leggere.
       toast.error("L'acconto è più alto del totale: controlla le due cifre.");
+      setParteScelta(true);
       campoAcconto.current?.focus();
       return;
     }
     const importoExtra = leggiEuro(extraImporto);
     if (extra && !(importoExtra > 0)) {
       toast.error("Quanto c'è ancora da chiedere? Senza l'importo l'avviso non dice niente.");
+      setDettagli(true);
       campoExtra.current?.focus();
       return;
     }
@@ -851,288 +938,224 @@ export function ChiusuraDialog({
         </>
       }
     >
-      {/* ═══ 1 · I SOLDI ═══ la sola sezione che si compila sempre */}
-      <SezioneFinestra
-        titolo="Quanto ha lasciato"
-        icona={Euro}
-        /*  Il conto sta nell'intestazione e si muove mentre si scrive: è la
-            frase che il consulente dirà al cliente fra due secondi, ed è
-            l'unico controllo contro l'acconto precompilato lasciato lì. */
-        azioni={
-          conti.totale > 0 ? (
-            <span
-              className={cn(
-                "rounded-lg px-2 py-1 text-[11.5px] font-medium tabular-nums",
-                //  Tre esiti, tre colori, e il terzo non è un dettaglio: un
-                //  acconto più alto del totale è quasi sempre uno zero di
-                //  troppo, e va detto MENTRE si scrive — al salvataggio è già
-                //  una discussione, qui è ancora una correzione.
-                conti.resto < 0
-                  ? "bg-rose-50 text-rose-900"
-                  : conti.resto > 0
-                    ? "bg-amber-50 text-amber-900"
-                    : "bg-emerald-50 text-emerald-900",
-              )}
-            >
-              {conti.resto < 0 ? (
-                "l'acconto supera il totale"
-              ) : conti.resto > 0 ? (
-                <>
-                  resta da incassare <span className="font-semibold">{eur(conti.resto)}</span>
-                </>
-              ) : (
-                "pagato per intero"
-              )}
-            </span>
-          ) : undefined
-        }
+      {/* ── LA FINESTRA SEMPLICE (richiesta del titolare, 09/12/2026) ───────────
+          «Semplifica la scheda di quando un cliente paga, rendila più intuitiva:
+          ora è troppo caotica.» Tre domande in fila, una per riga, con risposte
+          grandi da toccare; tutto il resto (su misura, soldi extra, note) sta
+          chiuso sotto «Altri dettagli» e si apre da solo se c'è già qualcosa.
+          I campi salvati e i controlli sono gli stessi di prima. */}
+
+      {/* ═══ 1 · IL PREZZO ═══ */}
+      <CampoFinestra
+        etichetta="1 · Prezzo concordato (€)"
+        obbligatorio
+        nota={notaFonte(preventivo.fonte, preventivo.rif)}
       >
-        {/* ⚠️ IL TOTALE VIENE PRIMA, e non è un dettaglio di impaginazione:
-            è la cifra da cui dipende tutto il resto — quanto resta da
-            incassare, come si conta l'IVA, cosa si dirà al cliente. Avere
-            l'acconto a sinistra faceva cominciare dalla risposta. */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <CampoFinestra
-            etichetta="Totale della pratica (€)"
-            obbligatorio
-            nota={notaFonte(preventivo.fonte, preventivo.rif)}
-          >
-            <Input
-              ref={campoTotale}
-              /*  ⚠️ CAMPO DI TESTO, NON `type="number"`, ed è una correzione di
-                  cassa: in italiano gli importi si scrivono «1.200» e «450,73».
-                  Un campo numerico rifiuta la virgola (450,73 → campo vuoto →
-                  zero) e legge il punto come decimale, quindi «1.200» diventava
-                  UNO E VENTI — una vendita da milleduecento euro registrata a
-                  1,20 €, sopra zero e quindi accettata da ogni controllo.
-                  La lettura la fa `leggiEuro`, la stessa della finestra
-                  dell'incasso alla consegna. `inputMode="decimal"` tiene la
-                  tastiera numerica sul telefono. */
-              inputMode="decimal"
-              value={totale}
-              onChange={(e) => scriviImporto(setTotale)(e.target.value)}
-              placeholder="0"
-              className={cn(CLASSE_CAMPO, "h-11 text-[15px] tabular-nums")}
-            />
-          </CampoFinestra>
-          <CampoFinestra
-            etichetta="Acconto incassato (€)"
-            nota="Quello che il cliente lascia adesso."
-          >
+        <Input
+          ref={campoTotale}
+          /*  Campo di testo, non `type="number"`: «1.200» e «450,73» si leggono
+              con `leggiEuro` (vedi la storia in InstallationScheduleDialog). */
+          inputMode="decimal"
+          value={totale}
+          onChange={(e) => cambiaTotale(e.target.value)}
+          placeholder="0"
+          className={cn(CLASSE_CAMPO, "h-12 text-[17px] font-semibold tabular-nums")}
+        />
+      </CampoFinestra>
+
+      {/* ═══ 2 · QUANTO PAGA ADESSO ═══ */}
+      <div className="shrink-0">
+        <p className="mb-2 text-[13px] font-semibold text-slate-900">2 · Quanto paga adesso?</p>
+        <div className="grid grid-cols-3 gap-2">
+          <Scelta
+            attiva={sceltaAcconto === "tutto"}
+            onClick={scegliTutto}
+            titolo="Tutto"
+            sotto={conti.totale > 0 ? eur(conti.totale) : "il prezzo intero"}
+          />
+          <Scelta
+            attiva={sceltaAcconto === "parte"}
+            onClick={scegliParte}
+            titolo="Una parte"
+            sotto="acconto"
+          />
+          <Scelta
+            attiva={sceltaAcconto === "niente"}
+            onClick={scegliNiente}
+            titolo="Niente"
+            sotto="paga alla consegna"
+          />
+        </div>
+        {sceltaAcconto === "parte" && (
+          <CampoFinestra etichetta="Acconto che lascia adesso (€)" className="mt-3">
             <Input
               ref={campoAcconto}
-              /*  ⚠️ CAMPO DI TESTO, NON `type="number"`, ed è una correzione di
-                  cassa: in italiano gli importi si scrivono «1.200» e «450,73».
-                  Un campo numerico rifiuta la virgola (450,73 → campo vuoto →
-                  zero) e legge il punto come decimale, quindi «1.200» diventava
-                  UNO E VENTI — una vendita da milleduecento euro registrata a
-                  1,20 €, sopra zero e quindi accettata da ogni controllo.
-                  La lettura la fa `leggiEuro`, la stessa della finestra
-                  dell'incasso alla consegna. `inputMode="decimal"` tiene la
-                  tastiera numerica sul telefono. */
               inputMode="decimal"
               value={acconto}
               onChange={(e) => scriviImporto(setAcconto)(e.target.value)}
               placeholder="0"
               className={cn(CLASSE_CAMPO, "h-11 text-[15px] tabular-nums")}
             />
-            {/*  I tre casi veri, in un tocco. Le cifre restano correggibili a
-                 mano: queste sono scorciatoie, non vincoli. */}
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              <Pillola
-                attiva={conti.totale > 0 && conti.acconto === conti.totale}
-                onClick={() => scriviImporto(setAcconto)(totale)}
-                titolo="Ha pagato tutto adesso"
-              >
-                tutto
-              </Pillola>
-              <Pillola
-                attiva={conti.totale > 0 && conti.acconto === Math.round(conti.totale / 2)}
-                onClick={() => scriviImporto(setAcconto)(scriviEuro(Math.round(conti.totale / 2)))}
-                titolo="Metà adesso, metà alla consegna"
-              >
-                metà
-              </Pillola>
-              <Pillola
-                attiva={conti.acconto === 0}
-                onClick={() => scriviImporto(setAcconto)("0")}
-                titolo="Non lascia niente adesso: paga tutto alla consegna"
-              >
-                niente ora
-              </Pillola>
-            </div>
-
           </CampoFinestra>
-        </div>
-
-        {/* ── ⚠️ COME HA PAGATO: TRACCIATO O IN CONTANTI ───────────────────
-            A tutta larghezza e sotto i due campi, non incastrato dentro
-            l'acconto: è una domanda SU quei soldi, e si legge dopo aver visto
-            quanto sono. Prima stava dentro la colonna dell'acconto e in uno
-            schermo stretto finiva sotto al totale, dove sembrava riferirsi a
-            quello.
-            ⚠️ Compare solo con un acconto: «quanto di zero è in contanti» non
-             è una domanda. */}
-        {conti.totale > 0 && (
-          <div className="mt-3 border-t border-slate-200 pt-3">
-            {/*  ⚠️ «FACOLTATIVO» SCRITTO, non sottinteso: senza, un campo
-                vuoto in mezzo a dei soldi si legge come una cosa da
-                compilare, e chi non sa ancora come pagherà il resto si
-                ferma qui a chiederselo. */}
-            <p className="mb-2 text-[12px] font-medium text-slate-900">
-              Come ha pagato <span className="font-normal text-slate-500">· facoltativo</span>
-            </p>
-            <div className="flex flex-wrap items-end gap-2">
-              <label className="min-w-0">
-                <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-slate-500">
-                  di cui in contanti (€)
-                </span>
-                <Input
-                  inputMode="decimal"
-                  value={contanti}
-                  onChange={(e) => scriviImporto(setContanti)(e.target.value)}
-                  placeholder="facoltativo"
-                  className={cn(CLASSE_CAMPO, "h-9 w-[7.5rem] text-[14px] tabular-nums")}
-                />
-              </label>
-              <div className="flex flex-wrap gap-1.5 pb-1">
-                <Pillola
-                  attiva={conti.contanti === 0}
-                  onClick={() => setContanti("")}
-                  titolo="Bonifico, carta o POS: tutto tracciato"
-                >
-                  tutto tracciato
-                </Pillola>
-                <Pillola
-                  attiva={conti.contanti === conti.totale && conti.totale > 0}
-                  onClick={() => setContanti(scriviEuro(conti.totale))}
-                  titolo="Tutto in contanti"
-                >
-                  tutto contanti
-                </Pillola>
-                {/*  L'acconto è la scorciatoia vera quando il resto arriverà
-                    alla consegna e non si sa ancora come: si dichiara in
-                    contanti solo quello che è già in mano. */}
-                {conti.acconto > 0 && conti.acconto < conti.totale && (
-                  <Pillola
-                    attiva={conti.contanti === conti.acconto}
-                    onClick={() => setContanti(scriviEuro(conti.acconto))}
-                    titolo="Solo l'acconto è in contanti"
-                  >
-                    solo l&apos;acconto
-                  </Pillola>
-                )}
-              </div>
-            </div>
-            {/*  La frase per intero, con tutte e due le cifre: è quello che si
-                guarda per controllare, e due numeri incolonnati si confrontano
-                meglio di due campi da compilare. */}
-            <p className="mt-1.5 text-[11.5px] text-slate-600">
-              Sul totale di {eur(conti.totale)}:{" "}
-              <span className="font-medium">{eur(conti.tracciato)}</span> tracciati (bonifico,
-              carta o POS) e <span className="font-medium">{eur(conti.contanti)}</span> in
-              contanti.
-            </p>
-          </div>
         )}
+      </div>
 
-        {/* ⚠️ QUI SOTTO C'ERA LA SCELTA DELL'IVA, tolta su richiesta del
-            committente: questa finestra è la bozza di quello che il cliente
-            deve pagare e di quello che lascia adesso. Il perché per esteso —
-            e dove l'IVA si sceglie adesso — sta sullo stato `modoIva` in cima
-            al file. */}
-      </SezioneFinestra>
+      {/* ═══ 3 · COME PAGA ═══ */}
+      {conti.totale > 0 && (
+        <div className="shrink-0">
+          <p className="mb-2 text-[13px] font-semibold text-slate-900">3 · Come paga?</p>
+          <div className="grid grid-cols-3 gap-2">
+            <Scelta
+              attiva={modoPagamento === "tracciato"}
+              onClick={() => setModoPagamento("tracciato")}
+              titolo="Carta / bonifico"
+              sotto="POS compreso"
+            />
+            <Scelta
+              attiva={modoPagamento === "contanti"}
+              onClick={() => setModoPagamento("contanti")}
+              titolo="Contanti"
+              sotto="tutto in mano"
+            />
+            <Scelta
+              attiva={modoPagamento === "misto"}
+              onClick={() => setModoPagamento("misto")}
+              titolo="Un po' e un po'"
+              sotto="contanti + carta"
+            />
+          </div>
+          {modoPagamento === "misto" && (
+            <CampoFinestra
+              etichetta="Quanti in contanti (€)"
+              nota={`Il resto (${eur(conti.tracciato)}) con carta o bonifico.`}
+              className="mt-3"
+            >
+              <Input
+                inputMode="decimal"
+                value={contanti}
+                onChange={(e) => scriviImporto(setContanti)(e.target.value)}
+                placeholder="0"
+                className={cn(CLASSE_CAMPO, "h-11 text-[15px] tabular-nums")}
+              />
+            </CampoFinestra>
+          )}
+        </div>
+      )}
 
-      {/* ═══ 2 · SU MISURA ═══ */}
-      <Interruttore
-        icona={Ruler}
-        titolo="Impianto su misura"
-        nota="Fatto per lui: tempi diversi, e non si sostituisce al volo."
-        acceso={suMisura}
-        onCambio={setSuMisura}
-      >
-        <CampoFinestra
-          etichetta="Che cosa ha di particolare"
-          nota="Serve a chi ordina e a chi posa."
+      {/* ═══ IL RIEPILOGO ═══ la frase da dire al cliente, sempre a schermo */}
+      {conti.totale > 0 && (
+        <div
+          role="status"
+          className={cn(
+            "shrink-0 rounded-xl px-4 py-3 text-[14px] tabular-nums",
+            conti.resto < 0
+              ? "bg-rose-50 text-rose-900"
+              : conti.resto > 0
+                ? "bg-amber-50 text-amber-900"
+                : "bg-emerald-50 text-emerald-900",
+          )}
         >
-          <Textarea
-            value={noteMisura}
-            onChange={(e) => setNoteMisura(e.target.value)}
-            rows={2}
-            placeholder="Attaccatura, forma, misura presa a mano…"
-            className={CLASSE_AREA}
-          />
-        </CampoFinestra>
-      </Interruttore>
+          {conti.resto < 0 ? (
+            <>L&apos;acconto è più alto del prezzo: controlla le cifre.</>
+          ) : conti.resto > 0 ? (
+            <>
+              Oggi incassi <span className="font-semibold">{eur(conti.acconto)}</span> · alla
+              consegna <span className="font-semibold">{eur(conti.resto)}</span>
+            </>
+          ) : (
+            <>
+              Pagato per intero: <span className="font-semibold">{eur(conti.totale)}</span>
+            </>
+          )}
+        </div>
+      )}
 
-      {/* ═══ 3 · ALTRI SOLDI DA CHIEDERE ═══ */}
-      <Interruttore
-        icona={Megaphone}
-        titolo="Altri soldi da chiedere"
-        nota="Una lavorazione in più, una misura fuori standard, un secondo impianto."
-        acceso={extra}
-        onCambio={setExtra}
+      {/* ═══ ALTRI DETTAGLI ═══ chiusi finché non servono */}
+      <button
+        type="button"
+        onClick={() => setDettagli((v) => !v)}
+        aria-expanded={dettagli}
+        className="flex min-h-[44px] shrink-0 items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-left hover:bg-slate-50"
       >
-        <div className="flex flex-col gap-3">
-          <CampoFinestra etichetta="Quanto (€)" obbligatorio>
-            <Input
-              ref={campoExtra}
-              /*  ⚠️ CAMPO DI TESTO, NON `type="number"`, ed è una correzione di
-                  cassa: in italiano gli importi si scrivono «1.200» e «450,73».
-                  Un campo numerico rifiuta la virgola (450,73 → campo vuoto →
-                  zero) e legge il punto come decimale, quindi «1.200» diventava
-                  UNO E VENTI — una vendita da milleduecento euro registrata a
-                  1,20 €, sopra zero e quindi accettata da ogni controllo.
-                  La lettura la fa `leggiEuro`, la stessa della finestra
-                  dell'incasso alla consegna. `inputMode="decimal"` tiene la
-                  tastiera numerica sul telefono. */
-              inputMode="decimal"
-              value={extraImporto}
-              onChange={(e) => setExtraImporto(e.target.value)}
-              placeholder="0"
-              className={cn(CLASSE_CAMPO, "h-11 text-[15px] tabular-nums")}
+        <span className="min-w-0">
+          <span className="block text-[13px] font-semibold text-slate-900">Altri dettagli</span>
+          <span className="block text-[11.5px] text-slate-600">
+            {riassuntoDettagli || "Su misura, soldi extra da chiedere, note"}
+          </span>
+        </span>
+        <ChevronDown
+          aria-hidden="true"
+          className={cn(
+            "h-4 w-4 shrink-0 text-slate-500 transition-transform",
+            dettagli && "rotate-180",
+          )}
+        />
+      </button>
+
+      {dettagli && (
+        <>
+          <Interruttore
+            icona={Ruler}
+            titolo="Impianto su misura"
+            nota="Tempi diversi, non si sostituisce al volo."
+            acceso={suMisura}
+            onCambio={setSuMisura}
+          >
+            <CampoFinestra etichetta="Che cosa ha di particolare">
+              <Textarea
+                value={noteMisura}
+                onChange={(e) => setNoteMisura(e.target.value)}
+                rows={2}
+                placeholder="Attaccatura, forma, misura presa a mano…"
+                className={CLASSE_AREA}
+              />
+            </CampoFinestra>
+          </Interruttore>
+
+          <Interruttore
+            icona={Megaphone}
+            titolo="Altri soldi da chiedere"
+            nota="Una lavorazione in più, un secondo impianto…"
+            acceso={extra}
+            onCambio={setExtra}
+          >
+            <div className="flex flex-col gap-3">
+              <CampoFinestra etichetta="Quanto (€)" obbligatorio>
+                <Input
+                  ref={campoExtra}
+                  inputMode="decimal"
+                  value={extraImporto}
+                  onChange={(e) => setExtraImporto(e.target.value)}
+                  placeholder="0"
+                  className={cn(CLASSE_CAMPO, "h-11 text-[15px] tabular-nums")}
+                />
+              </CampoFinestra>
+              <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3 py-2.5">
+                <Checkbox checked={extraDetto} onCheckedChange={(v) => setExtraDetto(v === true)} />
+                <span className="text-[13px] font-medium text-slate-900">
+                  Gliel&apos;ho già detto
+                </span>
+              </label>
+              {/*  Spento = il lead porta l'avviso ambra nell'elenco (AvvisoExtra). */}
+              {!extraDetto ? (
+                <NotaFinestra tono="attenzione" icona={AlertTriangle}>
+                  Finché non lo spunti, il cliente avrà un avviso nell&apos;elenco.
+                </NotaFinestra>
+              ) : null}
+            </div>
+          </Interruttore>
+
+          <CampoFinestra etichetta="Note sull'accordo">
+            <Textarea
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              rows={2}
+              placeholder="Rata promessa, sconto fatto, «il resto alla consegna»…"
+              className={CLASSE_AREA}
             />
           </CampoFinestra>
-          <label className="flex min-h-[44px] cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200 bg-white px-3 py-2.5">
-            <Checkbox
-              checked={extraDetto}
-              onCheckedChange={(v) => setExtraDetto(v === true)}
-              className="mt-0.5"
-            />
-            <span className="min-w-0">
-              <span className="block text-[13px] font-medium text-slate-900">
-                Gliel&apos;ho già detto
-              </span>
-              <span className="block text-[11.5px] leading-snug text-slate-600">
-                Lascialo spento se non gliene hai ancora parlato.
-              </span>
-            </span>
-          </label>
-          {/*  ⚠️ Nasce SPENTO di proposito. Un avviso di troppo costa un clic a
-               chi lo spegne; un avviso mancante costa quei soldi alla consegna,
-               quando ormai non si può più chiedere niente. */}
-          {!extraDetto ? (
-            <NotaFinestra tono="attenzione" icona={AlertTriangle}>
-              Finché non risulta detto, questo lead porta un avviso ambra nell&apos;elenco: si vede
-              senza aprire la scheda. Si spegne dalla scheda della posa, con la spunta qui sopra.
-            </NotaFinestra>
-          ) : null}
-        </div>
-      </Interruttore>
-
-      {/* ═══ 4 · NOTE ═══ */}
-      <CampoFinestra
-        etichetta="Note sull'accordo"
-        nota="La rata promessa a voce, lo sconto concesso, il «paga il resto alla consegna». Com'è andata la consulenza si scrive nelle note post consulenza, che è un'altra cosa."
-      >
-        <Textarea
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          rows={2}
-          placeholder="Accordi presi sul pagamento…"
-          className={CLASSE_AREA}
-        />
-      </CampoFinestra>
+        </>
+      )}
     </Finestra>
   );
 }
