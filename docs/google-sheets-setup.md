@@ -87,6 +87,20 @@ Se invece il foglio è vuoto o nuovo, salta questo passo. Per sicurezza, se ci s
 4. Aggiungi una seconda riga con **lo stesso numero**: la colonna dice **contatto di ritorno**, e nel CRM non c'è una scheda nuova ma il contatore di ritorno sale di uno.
 5. Cancella la scheda di prova dal CRM.
 
+## Più fogli insieme (un form nuovo)
+
+Se cambi il modulo di Meta e i lead nuovi finiscono in un **altro** foglio, o (più spesso) in una **scheda nuova dello stesso foglio**, lo script può leggere anche quella, **senza smettere** di leggere la prima. Per una scheda nuova dello stesso foglio si scrive lo stesso indirizzo con il nome della scheda nuova.
+
+1. Su script.google.com apri lo script → **Impostazioni progetto** → **Proprietà dello script**.
+2. Aggiungi (o modifica) la proprietà `ALTRI_FOGLI`. Valore: l'indirizzo del foglio nuovo, una barra `|` e il nome della scheda con i lead. Per esempio:
+   `https://docs.google.com/spreadsheets/d/<id del foglio>/edit | 03.12.2026 - Form`
+   Per più fogli, separali con `;`. Senza nome della scheda si legge la prima.
+3. Nell'editor, sostituisci il codice con quello aggiornato di `strumenti/google-sheets/ingresso-crm.gs` e salva.
+4. Se nel foglio nuovo ci sono già lead che **non** vuoi mandare (sono già nel CRM o li hai già contattati), esegui `segnaGiaPresenti`: tocca **solo** i fogli appena aggiunti. Se invece vuoi che quei lead ricevano il messaggio, salta questo passo (oltre 20 righe, `installa` te lo chiede comunque).
+5. Esegui `installa`. Google può chiedere di nuovo i permessi: come al Passo 5.
+
+Ogni foglio ha la sua scheda «Invii al CRM». Le colonne in italiano dei moduli nuovi (`nome_e_cognome`, `numero_di_telefono`, `e-mail`, `città`) il CRM le legge da solo.
+
 ## La scheda «Invii al CRM»
 
 ⚠️ **Lo script non scrive mai nella scheda di Meta.** Una colonna in più nella riga dei titoli confonde l'integrazione di Meta (il 27/10 ha scritto un lead sopra i titoli). I segni stanno in una scheda a parte, «Invii al CRM», che lo script crea da solo: una riga per lead (chiave · ultimo invio · esito). La riga dei titoli della scheda di Meta lo script la cerca (quella con `created_time`), anche se non è la prima.
