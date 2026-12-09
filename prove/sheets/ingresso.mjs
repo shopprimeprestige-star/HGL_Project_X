@@ -933,9 +933,31 @@ async function proveLoScript({ IG, c, gruppo, radice, INTEST, RIGA_META, CINQUE,
     c("foglio nuovo con 25 righe vecchie: installa chiede segnaGiaPresenti", [true, 0], [/segnaGiaPresenti/.test(errMuro), gMuro.inviati.length]);
     gMuro.vai("segnaGiaPresenti");
     c("segnaGiaPresenti tocca solo il foglio nuovo (non segna la riga in arrivo sul principale)",
-      [25, 0, "si"], [gMuro.altri[0].segniRighe.length - 1, gMuro.segniRighe?.length ? gMuro.segniRighe.length - 1 : 0, gMuro.prop[`GIA_PRESENTI_FATTO|${ALTRO}`]]);
+      [25, 0, "si"], [gMuro.altri[0].segniRighe.length - 1, gMuro.segniRighe?.length ? gMuro.segniRighe.length - 1 : 0, gMuro.prop[`GIA_PRESENTI_FATTO|${ALTRO}|03.12.2026 - Form`]]);
     gMuro.vai("installa");
     c("…poi installa manda solo la riga nuova del principale", [1, FOGLIO_ID], [gMuro.inviati.length, gMuro.inviati[0]?.corpo.foglio.id]);
+
+    //  Lo STESSO foglio con un'altra scheda (il caso vero del 09/12: Meta ha messo il form
+    //  nuovo in una scheda nuova del foglio di sempre).
+    {
+      const gStesso = google([INT, unaRiga("15")], { ALTRI_FOGLI: `${FOGLIO_ID} | Form nuovo` });
+      //  la seconda scheda nel libro principale
+      const righeNuove = [INT_IT, rigaIt("05")];
+      const vera = gStesso.f.SpreadsheetApp.openById(FOGLIO_ID);
+      const getByName = vera.getSheetByName;
+      const primaScheda = vera.getSheets()[0];
+      const nuova = { ...primaScheda, getName: () => "Form nuovo", getLastRow: () => righeNuove.length, getLastColumn: () => INT_IT.length,
+        getRange: (r, col, nr = 1, nc = 1) => ({
+          getValues: () => righeNuove.slice(r - 1, r - 1 + nr).map((x) => x.slice(col - 1, col - 1 + nc)),
+          getDisplayValues: () => righeNuove.slice(r - 1, r - 1 + nr).map((x) => x.slice(col - 1, col - 1 + nc).map(String)),
+        }) };
+      vera.getSheetByName = (n) => (n === "Form nuovo" ? nuova : getByName(n));
+      gStesso.vai("installa");
+      c("stesso foglio, scheda nuova: partono le righe di tutte e due le schede",
+        ["Foglio1", "Form nuovo"], gStesso.inviati.map((x) => x.corpo.foglio.scheda));
+      c("stesso foglio, scheda nuova: i trigger sul foglio una volta sola", 3, gStesso.trigger.length);
+      c("stesso foglio, scheda nuova: i segni nella stessa «Invii al CRM»", 3, gStesso.segniRighe?.length);
+    }
 
     const gRete = google([INT, unaRiga("14")], prop, { altri: altro([INT_IT, rigaIt("04")]), rispondi: () => ({ codice: 503 }) });
     gRete.vai("installa");

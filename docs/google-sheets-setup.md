@@ -89,7 +89,7 @@ Se invece il foglio è vuoto o nuovo, salta questo passo. Per sicurezza, se ci s
 
 ## Più fogli insieme (un form nuovo)
 
-Se cambi il modulo di Meta e i lead nuovi finiscono in un **altro** foglio, lo script può leggere anche quello, **senza smettere** di leggere il primo.
+Se cambi il modulo di Meta e i lead nuovi finiscono in un **altro** foglio, o (più spesso) in una **scheda nuova dello stesso foglio**, lo script può leggere anche quella, **senza smettere** di leggere la prima. Per una scheda nuova dello stesso foglio si scrive lo stesso indirizzo con il nome della scheda nuova.
 
 1. Su script.google.com apri lo script → **Impostazioni progetto** → **Proprietà dello script**.
 2. Aggiungi (o modifica) la proprietà `ALTRI_FOGLI`. Valore: l'indirizzo del foglio nuovo, una barra `|` e il nome della scheda con i lead. Per esempio:

@@ -16,7 +16,8 @@
  *   CRM_TOKEN   = <la chiave segreta SHEETS_INGRESSO_TOKEN>
  *   SCHEDA      = nome della scheda con i lead (facoltativo: senza, la prima)
  *   OGNI_MINUTI = 5 per il giro di sicurezza ogni 5 minuti; assente o altro valore: 1 (vedi la guida)
- *   ALTRI_FOGLI = facoltativo: altri fogli da leggere OLTRE a FOGLIO_ID (09/12/2026), uno per
+ *   ALTRI_FOGLI = facoltativo: altri fogli (o altre schede dello STESSO foglio, per esempio quella
+ *                 di un form Meta nuovo) da leggere OLTRE a FOGLIO_ID/SCHEDA (09/12/2026), uno per
  *                 riga o separati da «;», ognuno «id o indirizzo del foglio | nome della scheda».
  *                 Senza nome della scheda si legge la prima. Esempio:
  *                 https://docs.google.com/spreadsheets/d/<id>/edit | 03.12.2026 - Form
@@ -59,8 +60,10 @@ function controllaProprieta_() {
   return { url: url, chiave: chiave, id: id };
 }
 
-/** I fogli da leggere: il principale (FOGLIO_ID, SCHEDA) e quelli di ALTRI_FOGLI, senza doppioni.
- *  `gia` = la proprietà che dice «segnaGiaPresenti fatto» per QUEL foglio. */
+/** Le schede da leggere: la principale (FOGLIO_ID, SCHEDA) e quelle di ALTRI_FOGLI, senza
+ *  doppioni (stesso foglio E stessa scheda). Lo stesso foglio con un'altra scheda vale: un
+ *  form Meta nuovo scrive in una scheda nuova del foglio di sempre.
+ *  `gia` = la proprietà che dice «segnaGiaPresenti fatto» per QUELLA scheda. */
 function fogli_() {
   var p = prop_(), c = controllaProprieta_();
   var elenco = [{ id: c.id, scheda: p.getProperty('SCHEDA') || '', altro: false, gia: 'GIA_PRESENTI_FATTO' }];
@@ -70,8 +73,8 @@ function fogli_() {
     var id = idDa_(bar < 0 ? voce : voce.slice(0, bar));
     var nome = bar < 0 ? '' : voce.slice(bar + 1).trim();
     if (!id) { console.warn('ALTRI_FOGLI: non capisco «' + voce.trim().slice(0, 80) + '», lo salto'); return; }
-    for (var i = 0; i < elenco.length; i++) if (elenco[i].id === id) return;
-    elenco.push({ id: id, scheda: nome, altro: true, gia: 'GIA_PRESENTI_FATTO|' + id });
+    for (var i = 0; i < elenco.length; i++) if (elenco[i].id === id && elenco[i].scheda === nome) return;
+    elenco.push({ id: id, scheda: nome, altro: true, gia: 'GIA_PRESENTI_FATTO|' + id + (nome ? '|' + nome : '') });
   });
   return elenco;
 }
@@ -100,7 +103,10 @@ function installa() {
     }
   });
   togliTrigger_();
+  var giaLegati = {};   // un foglio con due schede: i trigger una volta sola
   elenco.forEach(function (f) {
+    if (giaLegati[f.id]) return;
+    giaLegati[f.id] = true;
     ScriptApp.newTrigger('quandoCambia').forSpreadsheet(f.id).onChange().create();
     ScriptApp.newTrigger('quandoCambia').forSpreadsheet(f.id).onFormSubmit().create();
   });
