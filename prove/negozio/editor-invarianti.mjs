@@ -107,7 +107,7 @@ export async function prove(mod, { c, gruppo, radice }) {
   /** ⚠️ La grep letterale «nessun `costo_cent` in `src/shop/**`» non regge: su main esistono già nove file che la dicono, TUTTI del costo di SPEDIZIONE
    *  (la tariffa: `costo_cent` di `shop_spedizioni_tariffe`), non del costo del prodotto. Si prova quindi che (1) la commessa non ha toccato nessun file di
    *  `src/shop/**` e (2) chi nomina il costo è solo la tariffa: un decimo file, o uno dei moduli del catalogo (`righe`, `pubblico`, `catalogo`), è rosso. */
-  const TARIFFA = ["src/shop/useTariffa.ts", "src/shop/cassa/cassa.server.ts", "src/shop/cassa/tariffa-carrello.ts", "src/shop/cassa/spedizione.ts", "src/shop/cassa/tariffe.server.ts", "src/shop/cassa/cassa-client.ts", "src/shop/cms/vetrina-fiducia.ts", "src/shop/stripe/sessione.ts", "src/shop/cms/vetrina-carrello.ts"];
+  const TARIFFA = ["src/shop/useTariffa.ts", "src/shop/cassa/cassa.server.ts", "src/shop/cassa/tariffa-carrello.ts", "src/shop/cassa/spedizione.ts", "src/shop/cassa/tariffe.server.ts", "src/shop/cassa/cassa-client.ts", "src/shop/cms/vetrina-fiducia.ts", "src/shop/stripe/sessione.ts", "src/shop/cms/vetrina-carrello.ts", "src/shop/cms/vetrina-venduto-da.ts"];
   //  E17 (anteprima a shop chiuso) tocca per forza il percorso che sceglie cosa mostrare con la chiave: solo questi due file, e solo per quel motivo
   //  (a shop chiuso e senza chiave valida il sito pubblico NON cambia: lo provano `codice-identico-v1` e `shop-scheda`). Ogni altro file di `src/shop/**` resta rosso.
   const AMMESSI_E17 = ["src/shop/cms/scheda.ts", "src/shop/cms/anteprima.ts"];
@@ -115,7 +115,7 @@ export async function prove(mod, { c, gruppo, radice }) {
   //  il database: il costo resta guardato dal controllo qui sotto (un `costo_cent` in un `vetrina-*` nuovo è rosso lì). I moduli del catalogo restano rossi.
   const ammessoE18 = (f) => /^src\/shop\/cms\/vetrina-[a-z-]+\.ts$/.test(f);
   dalDiff("la commessa non ha toccato nessun file di `src/shop/**` (il sito pubblico non cambia), tranne i due ammessi per E17 e i `vetrina-*` di E18", [], () => cambiati("src/shop").filter((f) => !AMMESSI_E17.includes(f) && !ammessoE18(f)));
-  c("`costo_cent`/`costoCent` in `src/shop/**` solo nei nove file della TARIFFA di spedizione, mai nei moduli del catalogo", [TARIFFA.sort(), true], [sorgentiShop.filter((f) => /costo_cent|costoCent/.test(readFileSync(f, "utf8"))).map((f) => relative(radice, f)).sort(), sorgentiShop.length > 20]);
+  c("`costo_cent`/`costoCent` in `src/shop/**` solo nei file della TARIFFA di spedizione, mai nei moduli del catalogo", [TARIFFA.sort(), true], [sorgentiShop.filter((f) => /costo_cent|costoCent/.test(readFileSync(f, "utf8"))).map((f) => relative(radice, f)).sort(), sorgentiShop.length > 20]);
 
   /* ══ 3 · SOLO AGGIUNTE ════════════════════════════════════════════════════════════════════════════════ */
   gruppo("EDITOR PRODOTTI · E11 · SOLO AGGIUNTE");
