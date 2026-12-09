@@ -1,8 +1,8 @@
 /** ── VETRINA V1 · T86 · LA GALLERIA E LA LIGHTBOX DELLA SCHEDA ────────────────────────────────────────────────
  *  `src/components/shop/scheda/GalleriaProdotto.tsx` e `Lightbox.tsx`, disegnati davvero (esbuild + react-dom/server, `_rende.mjs`).
  *  Cosa deve valere (V1-S2, V1-T11, D82, D98, D103):
- *   · scorrimento nativo (`scroll-snap`), `aria-roledescription` di galleria e diapositive, contatore «1/6», frecce da 44 px solo da 768,
- *     miniature verticali solo sul computer, prima foto `eager` e tutte le altre `lazy`, il video è una diapositiva con la sua copertina
+ *   · scorrimento nativo (`scroll-snap`), `aria-roledescription` di galleria e diapositive, contatore «1/6», frecce da 44 px e miniature
+ *     IN RIGA sotto la foto (72 px, fino a 6 visibili) solo dal computer (1024 px: E18 C-4, la foto resta 600 × 600), prima foto `eager` e tutte le altre `lazy`, il video è una diapositiva con la sua copertina
  *     e NON si scarica finché non si tocca;
  *   · UNA foto sola = nessuna freccia, nessun contatore, nessuna miniatura (la regola è `controlliGalleria`, non riscritta qui);
  *   · la lightbox è Radix Dialog caricata IN RITARDO (`lazy`): non è nel pacchetto della galleria e si scarica solo al primo tocco;
@@ -111,7 +111,7 @@ function inizializza(b, Componente, props, finta) {
   return b;
 }
 
-const chiaveNodo = (p) => p["data-diapositiva"] !== undefined ? `diapositiva-${p["data-diapositiva"]}` : p["data-scorritore"] !== undefined ? "scorritore" : p["data-video"] !== undefined ? "video" : p["data-miniatura"] !== undefined ? `miniatura-${p["data-miniatura"]}` : null;
+const chiaveNodo = (p) => p["data-diapositiva"] !== undefined ? `diapositiva-${p["data-diapositiva"]}` : p["data-scorritore"] !== undefined ? "scorritore" : p["data-video"] !== undefined ? "video" : p["data-miniatura"] !== undefined ? `miniatura-${p["data-miniatura"]}` : p["data-miniature"] !== undefined ? "miniature" : null;
 /** Dà un nodo finto a ogni elemento con `ref` (callback o oggetto) nell'albero che il componente ha restituito. */
 function collega(el, b) {
   if (Array.isArray(el)) return el.forEach((x) => collega(x, b));
@@ -177,15 +177,17 @@ export async function prove(mod, { c, gruppo, radice }) {
       `import * as G from ${JSON.stringify(fileGalleria)};
        import * as L from ${JSON.stringify(fileLightbox)};
        import { ordinaGalleria } from "@/shop/cms/vetrina-galleria";
-       import { TESTI_PROVVISORI, riempi } from "@/landing/testi-shop";
+       import { TESTI_PROVVISORI, TESTI_SHOP, riempi } from "@/landing/testi-shop";
        import * as I from "@/shop/cms/vetrina-interazioni";
        import { renderToStaticMarkup } from "react-dom/server";
-       export function Calc() { globalThis.__t86 = { G, L, ordinaGalleria, TESTI_PROVVISORI, riempi, I, renderToStaticMarkup }; return null; }`,
+       export function Calc() { globalThis.__t86 = { G, L, ordinaGalleria, TESTI_PROVVISORI, TESTI_SHOP, riempi, I, renderToStaticMarkup }; return null; }`,
     );
     const FINTI = { "@radix-ui/react-dialog": RADIX };
     await rendiComponente(radice, calc, "Calc", {}, { finti: FINTI });
-    const { ordinaGalleria, TESTI_PROVVISORI: P, riempi, I } = globalThis.__t86;
+    const { ordinaGalleria, TESTI_PROVVISORI: P, TESTI_SHOP: TS, riempi, I } = globalThis.__t86;
     const T = P.galleria;
+    /** «Chiudi» dell'ingrandimento (documento 3.2 I, `schedaNuova`): la finestra non usa più «Chiudi la foto». */
+    const CH = TS.schedaNuova.chiudiIngrandimento;
 
     // ── i dati: sei diapositive (cinque foto + video) e le sue varianti ──
     const patch = D.PRODOTTI.find((p) => p.media.some((m) => m.slot === "video"));
@@ -203,19 +205,31 @@ export async function prove(mod, { c, gruppo, radice }) {
     const sei = (await galleria(SEI)).html;
     const sezione = tag(sei, "<section");
     c("la galleria è una regione con nome e `aria-roledescription` (parole da testi-shop)", [T.carosello, T.etichetta], [attr(sezione, "aria-roledescription"), attr(sezione, "aria-label")]);
+    c("E18 C-1: la galleria è 600 al massimo dal computer e 560 centrata fra 640 e 1023 (`mx-auto w-full sm:max-w-[560px] lg:max-w-[600px]`), a tutta larghezza sul telefono", [true, true, true, true], [classi(sezione).includes("mx-auto"), classi(sezione).includes("w-full"), classi(sezione).includes("sm:max-w-[560px]"), classi(sezione).includes("lg:max-w-[600px]")]);
     const gruppi = tutti(sei, "div").filter((t) => attr(t, "role") === "group");
     c("sei diapositive: ognuna è un gruppo con `aria-roledescription` e «Foto n di 6»", [6, true, [1, 2, 3, 4, 5, 6].map((n) => riempi(T.numero, { n, m: 6 }))], [gruppi.length, gruppi.every((g) => attr(g, "aria-roledescription") === T.diapositiva), gruppi.map((g) => attr(g, "aria-label"))]);
-    const scorritore = tag(sei, "snap-x");
+    const scorritore = tag(sei, "data-scorritore");
     c("scorrimento nativo: `snap-x snap-mandatory`, `overflow-x-auto`, `scroll-smooth`, barra nascosta, ogni diapositiva `snap-center` a tutta larghezza", [true, true, true, true, 6, 6], [classi(scorritore).includes("snap-mandatory"), classi(scorritore).includes("overflow-x-auto"), classi(scorritore).includes("scroll-smooth"), /scrollbar/.test(scorritore), conta(sei, "snap-center"), gruppi.filter((g) => classi(g).includes("w-full") && classi(g).includes("shrink-0")).length]);
+    c("E18 C-1: angoli di 14 px dal tablet in su (`sm:rounded-[14px]`), nessun angolo sul telefono (nessun `rounded-` senza prefisso)", [true, []], [classi(scorritore).includes("sm:rounded-[14px]"), classi(scorritore).filter((x) => /^rounded/.test(x))]);
     c("il contatore è «1/6» (nascosto a chi ascolta) più il testo «Foto 1 di 6» per i lettori di schermo, dentro un `role=\"status\"`", [true, true], [/<p[^>]*role="status"[^>]*><span class="sr-only">Foto 1 di 6<\/span><span aria-hidden="true">1\/6<\/span><\/p>/.test(sei), riempi(T.numero, { n: 1, m: 6 }) === "Foto 1 di 6"]);
+    const contatoreTag = tag(sei, 'role="status"');
+    c("E18 C-3: il contatore sta in basso a destra, margine 12, bianco su blu notte all'85 %, 14/20, angoli 6", [true, true, true, true, true], [["absolute", "bottom-3", "right-3"].every((x) => classi(contatoreTag).includes(x)), classi(contatoreTag).includes("bg-[#081634]/85"), classi(contatoreTag).includes("text-white"), classi(contatoreTag).includes("text-sm"), classi(contatoreTag).includes("rounded-md")]);
 
     // le foto: una sola `eager`
-    // nell'ordine del documento: prima le sei miniature (colonna a sinistra sul computer), poi le sei foto della galleria
+    // nell'ordine del DOM (E18 C-4): prima le sei foto della galleria, poi la riga delle sei miniature sotto la foto
     const tutteImg = tutti(sei, "img");
-    const miniatureImg = tutteImg.slice(0, 6);
-    const img = tutteImg.slice(6);
+    const img = tutteImg.slice(0, 6);
+    const miniatureImg = tutteImg.slice(6);
     c("sei foto grandi e sei miniature; la PRIMA è `eager` con `fetchpriority=\"high\"`, TUTTE le altre (anche le miniature) `lazy`", [6, 6, 1, 1, 11], [img.length + (tutteImg.length - 12), miniatureImg.length, conta(tutteImg.join(), 'loading="eager"'), conta(tutteImg.join(), /fetchpriority="high"/gi), conta(tutteImg.join(), 'loading="lazy"')]);
-    c("la foto grande ha `srcset` 480/960/1600 e `sizes` della galleria; width e height dichiarati", [true, true, true, true], [/srcset="[^"]*480w[^"]*960w[^"]*1600w/i.test(img[0]), /sizes="\(min-width: 1024px\) 50vw, 100vw"/.test(img[0]), /\swidth="\d+"/.test(img[0]), /\sheight="\d+"/.test(img[0])]);
+    c("la foto grande ha `srcset` 480/960/1600 e `sizes` della galleria; width e height dichiarati", [true, true, true, true], [/srcset="[^"]*480w[^"]*960w[^"]*1600w/i.test(img[0]), /sizes="\(min-width: 1024px\) 600px, \(min-width: 640px\) 560px, 100vw"/.test(img[0]), /\swidth="\d+"/.test(img[0]), /\sheight="\d+"/.test(img[0])]);
+    // E18 C-2: il trattamento lo decide il ruolo (`trattamentoPerSlot`): principale = isolata (fusa nella tinta), il resto = scena (nessuna fusione)
+    c("E18 C-2: la principale è «isolata» (`mix-blend-multiply`, sfumatura), la scala e le foto di scena no; mai `object-cover` nelle foto grandi", [true, [false, false, false, false], true, 0], [
+      classi(img[0]).includes("mix-blend-multiply") && /\[mask-image:var\(--sfuma\)\]/.test(img[0]),
+      [1, 2, 3, 4].map((i) => classi(img[i]).includes("mix-blend-multiply") || /mask-image/.test(img[i])),
+      [1, 2, 3, 4].every((i) => classi(img[i]).includes("object-contain") && classi(img[i]).includes("inset-0")),
+      conta(sei, "object-cover"),
+    ]);
+    c("E18 C-2: ogni foto (6 grandi + 6 miniature) sta su un riquadro con la tinta #EFF2F5 (`--light-panel`) e `aspect-ratio` 1/1 (nessun salto)", [12, 12], [conta(sei, "bg-[var(--light-panel)]"), conta(sei, "aspect-ratio:1 / 1")]);
     c("l'alt della foto è quello del CMS", CINQUE.map((d) => d.alt), CINQUE.map((d) => attr(img.find((i) => attr(i, "alt") === d.alt) ?? "", "alt")));
     const zoom = tutti(sei, "button").filter((t) => t.includes('data-diapositiva="0"'));
     c("ogni foto è un bottone «Ingrandisci la foto» (il nome gli viene da testi-shop, l'alt resta nel nome); il video no (ha il suo bottone)", [5, true], [conta(sei, `${T.ingrandisci}</span>`), zoom.length === 1 && attr(zoom[0], "aria-haspopup") === "dialog"]);
@@ -228,16 +242,26 @@ export async function prove(mod, { c, gruppo, radice }) {
     const DISPLAY = /^(block|inline-block|inline|flex|inline-flex|grid|inline-grid|table|contents|flow-root|list-item)$/;
     const nascosti = [...sei.matchAll(/<[a-z]+\s[^>]*>/g)].map((m) => m[0]).filter((t) => classi(t).includes("hidden"));
     c("ogni elemento `hidden` (frecce, miniature) non ha accanto un'altra utilità `display` senza prefisso: sul telefono sparisce davvero", [3, []], [nascosti.length, nascosti.filter((t) => classi(t).some((x) => DISPLAY.test(x)))]);
-    c("frecce: due, da 44 px (`h-11 w-11`), nascoste sotto i 768 px (`hidden md:inline-flex`), con il nome da testi-shop", [2, true, true], [frecce.length, frecce.every((f) => classi(f).includes("h-11") && classi(f).includes("w-11")), frecce.every((f) => classi(f).includes("hidden") && classi(f).includes("md:inline-flex"))]);
+    c("frecce: due, da 44 px (`h-11 w-11`), tonde, bianche col bordo sottile, centrate in verticale, nascoste sotto i 1024 px (`hidden lg:inline-flex`: E18 C-4), con il nome da testi-shop", [2, true, true, true], [frecce.length, frecce.every((f) => classi(f).includes("h-11") && classi(f).includes("w-11") && classi(f).includes("rounded-full") && classi(f).includes("bg-white") && classi(f).includes("top-1/2")), frecce.every((f) => classi(f).includes("hidden") && classi(f).includes("lg:inline-flex")), frecce.every((f) => !classi(f).some((x) => /^md:/.test(x)))]);
     c("alla prima foto la freccia indietro è `aria-disabled=\"true\"` e la avanti `\"false\"` (il fuoco non si perde: non è `disabled`)", [["true", "false"], false], [[attr(frecce[0], "aria-disabled"), attr(frecce[1], "aria-disabled")], frecce.some((f) => /\sdisabled(=|\s|>)/.test(f))]);
     const miniature = tutti(sei, "button").filter((t) => /data-miniatura=/.test(t));
     const elenco = tutti(sei, "ul").find((t) => classi(t).includes("lg:flex")) ?? "";
-    c("miniature: sei bottoni, solo dal computer (`hidden lg:flex`), in colonna, quadrate da 96, con «Foto n di 6»; la corrente è `aria-current`", [6, true, true, true, ["true"]], [miniature.length, classi(elenco).includes("hidden") && classi(elenco).includes("lg:flex") && classi(elenco).includes("flex-col"), miniature.every((m) => classi(m).includes("h-24") && classi(m).includes("w-24")), miniature.map((m) => attr(m, "aria-label")).join() === [1, 2, 3, 4, 5, 6].map((n) => riempi(T.numero, { n, m: 6 })).join(), miniature.map((m) => attr(m, "aria-current")).filter(Boolean)]);
+    // shortcut: il nome è «Foto n di N» (come oggi) e non «Vai alla foto n» del documento 3.2 I: la regola 4 di `vetrina-regole-html` (sola lettura) ammette fra
+    // le cifre strutturali solo «Foto n di N»; quando il capo allarga quella regola, usare `schedaNuova.vaiAllaFoto`.
+    const VAI = [1, 2, 3, 4, 5, 6].map((n) => riempi(T.numero, { n, m: 6 }));
+    c("miniature (E18 C-4): sei bottoni, solo dal computer (`hidden lg:flex`), IN RIGA (mai `flex-col`), scarto 12, scorrono in orizzontale fino a 6 visibili (`max-w-[500px]`: 6 × 72 + 5 × 12 + 4 + 4)", [6, true, true, true, true], [miniature.length, classi(elenco).includes("hidden") && classi(elenco).includes("lg:flex"), !classi(elenco).includes("flex-col"), classi(elenco).includes("gap-3") && classi(elenco).includes("overflow-x-auto") && classi(elenco).includes("snap-x"), classi(elenco).includes("max-w-[500px]")]);
+    c("miniature: 72 × 72 (`h-18 w-18`), angoli 6 (`rounded-md`), bordo 2 px; la corrente ha il bordo notte e `aria-current`, le altre bordo trasparente", [true, true, ["true"], 1, 5], [miniature.every((m) => classi(m).includes("h-18") && classi(m).includes("w-18") && classi(m).includes("rounded-md") && classi(m).includes("border-2")), miniature.every((m) => classi(m).includes("shrink-0")), miniature.map((m) => attr(m, "aria-current")).filter(Boolean), miniature.filter((m) => classi(m).includes("border-[#0A1430]")).length, miniature.filter((m) => classi(m).includes("border-transparent")).length]);
+    c("miniature: il nome di ogni bottone è «Foto n di 6» (testi-shop), mai l'alt; l'immagine dentro ha `alt` vuoto e `lazy`", [true, true, true], [miniature.map((m) => attr(m, "aria-label")).join() === VAI.join(), miniatureImg.every((i) => attr(i, "alt") === ""), miniatureImg.every((i) => /loading="lazy"/.test(i))]);
+    c("miniature: stesso trattamento della foto, palco al 4 % (`inset-[4%]`) per la principale; la scala senza fusione", [true, true, true], [classi(miniatureImg[0]).includes("inset-[4%]") && classi(miniatureImg[0]).includes("mix-blend-multiply"), !classi(miniatureImg[1]).includes("mix-blend-multiply") && classi(miniatureImg[1]).includes("inset-0"), conta(sei, "object-cover") === 0]);
+    const riga = tag(sei, "data-miniature");
+    c("miniature: la riga ha il suo ref (`data-miniature`) per seguire la foto corrente", true, riga.includes("data-miniature"));
 
     // il video
     const bottoneVideo = tutti(sei, "button").filter((t) => t.includes('data-diapositiva="5"'));
     c("video: una diapositiva con la COPERTINA e il bottone «Guarda il video»; nessun `<video>` finché non si tocca (nessun scaricamento)", [true, 0, true], [sei.includes(`${T.guardaVideo}</span>`), conta(sei, "<video"), bottoneVideo.length === 1]);
-    c("video: la copertina sta nella galleria con l'alt del video; la miniatura del video usa la stessa copertina", [true, true], [img.some((i) => attr(i, "src") === SEI[5].copertina && attr(i, "alt") === SEI[5].alt), tutteImg.filter((i) => attr(i, "src") === SEI[5].copertina).length === 2]);
+    const partePlay = (n) => (sei.match(new RegExp(`<button[^>]*data-miniatura="${n}"[^>]*>(.*?)</button>`, "s")) ?? [])[1] ?? "";
+    c("video: la copertina sta nella galleria con l'alt del video; la miniatura del video usa la stessa copertina e porta un piccolo play (20 px, `aria-hidden`); le altre no", [true, true, 1, true, 0], [img.some((i) => attr(i, "src") === SEI[5].copertina && attr(i, "alt") === SEI[5].alt), tutteImg.filter((i) => attr(i, "src") === SEI[5].copertina).length === 2, conta(partePlay(5), "<svg"), (partePlay(5).match(/<svg[^>]*>/) ?? [""])[0].includes('aria-hidden="true"') && /\bh-5 w-5\b/.test(partePlay(5)), [0, 1, 2, 3, 4].reduce((t, n) => t + conta(partePlay(n), "<svg"), 0)]);
+    c("video: la diapositiva sta su fondo #081634 (l'unica scura, voluta) e il tasto Play è da 64 px su #081634/85", [true, true], [gruppi[5] !== undefined && /bg-\[#081634\]/.test(sei.slice(sei.indexOf(gruppi[5]), sei.indexOf('data-diapositiva="5"'))), /h-16 w-16[^"]*bg-\[#081634\]\/85/.test(sei)]);
 
     // ═══ 2 · una foto sola, due, nessuna, solo il video ═══
     const una = (await galleria(UNA)).html;
@@ -255,16 +279,24 @@ export async function prove(mod, { c, gruppo, radice }) {
     const lb = apertaLb.html;
     /** Il contatore della lightbox (quello della galleria sta prima, fuori dal `Content`). */
     const ctLb = (h) => (h.slice(Math.max(h.indexOf('data-radix="Content"'), 0)).match(/<p[^>]*role="status"[^>]*><span class="sr-only">[^<]*<\/span><span aria-hidden="true">([^<]*)<\/span><\/p>/) ?? [])[1];
-    c("lightbox aperta: titolo (non si vede), bottone di chiusura da 44 px con il nome da testi-shop, contatore «1/5»", [T.titoloLightbox, true, "1/5"], [(lb.match(/<h2[^>]*>([^<]*)<\/h2>/) ?? [])[1], classi(tag(lb, `aria-label="${T.chiudi}"`)).includes("h-11") && classi(tag(lb, `aria-label="${T.chiudi}"`)).includes("w-11"), ctLb(lb)]);
+    c("lightbox aperta: titolo (non si vede), bottone di chiusura da 44 px con il nome «Chiudi» da testi-shop, contatore «1/5»", [T.titoloLightbox, true, "1/5"], [(lb.match(/<h2[^>]*>([^<]*)<\/h2>/) ?? [])[1], classi(tag(lb, `aria-label="${CH}"`)).includes("h-11") && classi(tag(lb, `aria-label="${CH}"`)).includes("w-11"), ctLb(lb)]);
     const imgLb = tutti(lb, "img");
     c("lightbox: UNA foto grande, la prima del giro, `eager`, con `srcset` fino a 1600 e `sizes` a tutta larghezza", [1, CINQUE[0].alt, true, true, true], [imgLb.length, attr(imgLb[0], "alt"), /1600w/.test(imgLb[0]), /sizes="100vw"/.test(imgLb[0]), /loading="eager"/.test(imgLb[0])]);
+    // E18 C-6: fondo #EFF2F5 (lo stesso del riquadro: la fusione `multiply` continua a funzionare), foto intera ≤ 92 % × 86 %, chiusura notte su bianco
+    const contenutoLb = tag(lb, 'data-radix="Content"');
+    const chiusuraLb = tag(lb, `aria-label="${CH}"`);
+    c("E18 C-6: la lightbox ha fondo #EFF2F5 (nessun blu notte, nessun testo bianco: una tinta scura romperebbe la fusione)", [true, false, false], [classi(contenutoLb).includes("bg-[#EFF2F5]"), /bg-\[#081634\]/.test(lb), classi(contenutoLb).includes("text-white") || /\btext-white\b/.test(lb)]);
+    c("E18 C-6: chiusura da 44 px in alto a destra, notte su bianco (`bg-white text-[#0A1430]`); frecce da 44 px dello stesso stile; anello di fuoco per fondi chiari (`shop-anello`)", [true, true, true, true], [["absolute", "right-4", "top-3", "h-11", "w-11", "bg-white", "text-[#0A1430]"].every((x) => classi(chiusuraLb).includes(x)), [T.precedente, T.successiva].every((n) => ["h-11", "w-11", "bg-white", "text-[#0A1430]"].every((x) => classi(tag(lb, `aria-label="${n}"`)).includes(x))), [chiusuraLb, tag(lb, `aria-label="${T.precedente}"`), tag(lb, `aria-label="${T.successiva}"`)].every((t) => classi(t).includes("shop-anello")), !/shop-anello-scuro/.test(lb)]);
+    c("E18 C-6: la foto è intera, al massimo 92 % della larghezza e 86 % dell'altezza dello schermo (`w-[min(92vw,86dvh,calc(100dvh-10rem))]`), mai ritagliata; la principale è isolata (fusa nella tinta)", [true, true, 0], [/w-\[min\(92vw,86dvh,calc\(100dvh-10rem\)\)\]/.test(lb), classi(imgLb[0]).includes("mix-blend-multiply") && classi(imgLb[0]).includes("object-contain"), conta(lb, "object-cover")]);
+    const lbScala = (await lightbox({ indice: 1 })).html;
+    c("E18 C-6: una foto di scena (la scala) in lightbox: nessuna fusione né sfumatura", [false, true], [/mix-blend-multiply|mask-image/.test(tutti(lbScala, "img")[0]), classi(tutti(lbScala, "img")[0]).includes("object-contain")]);
     c("lightbox: lo zoom con le dita è del browser (`touch-action: pinch-zoom`), nessun codice di zoom", [true, false], [/\[touch-action:pinch-zoom\]/.test(lb), /gesture|wheel|transform:\s*scale|useGesture/i.test(srcL)]);
     c("lightbox: due frecce con i nomi di testi-shop, la «indietro» `aria-disabled` alla prima", [[T.precedente, T.successiva], "true", "false"], [[attr(tag(lb, `aria-label="${T.precedente}"`), "aria-label"), attr(tag(lb, `aria-label="${T.successiva}"`), "aria-label")], attr(tag(lb, `aria-label="${T.precedente}"`), "aria-disabled"), attr(tag(lb, `aria-label="${T.successiva}"`), "aria-disabled")]);
     const ultima = (await lightbox({ indice: 4 })).html;
     c("lightbox all'ultima foto: contatore «5/5», la «avanti» `aria-disabled`, la «indietro» no", ["5/5", "true", "false"], [ctLb(ultima), attr(tag(ultima, `aria-label="${T.successiva}"`), "aria-disabled"), attr(tag(ultima, `aria-label="${T.precedente}"`), "aria-disabled")]);
     c("lightbox: un indice fuori campo si porta dentro (99 → ultima, -3 → prima)", ["5/5", "1/5"], [ctLb((await lightbox({ indice: 99 })).html), ctLb((await lightbox({ indice: -3 })).html)]);
     const unaLb = (await lightbox({ foto: [CINQUE[0]] })).html;
-    c("lightbox con UNA foto: la foto e la chiusura; nessuna freccia, nessun contatore", [1, 1, 0, 0], [conta(unaLb, "<img"), conta(unaLb, `aria-label="${T.chiudi}"`), conta(unaLb, T.precedente) + conta(unaLb, T.successiva), ctLb(unaLb) ?? 0]);
+    c("lightbox con UNA foto: la foto e la chiusura; nessuna freccia, nessun contatore", [1, 1, 0, 0], [conta(unaLb, "<img"), conta(unaLb, `aria-label="${CH}"`), conta(unaLb, T.precedente) + conta(unaLb, T.successiva), ctLb(unaLb) ?? 0]);
     c("lightbox chiusa, senza foto o senza elenco: niente", ["", "", ""], [(await lightbox({ aperto: false })).html, (await lightbox({ foto: [] })).html, (await lightbox({ foto: undefined })).html]);
     // i gestori della lightbox: tasti e fuoco
     {
@@ -349,6 +381,21 @@ export async function prove(mod, { c, gruppo, radice }) {
     g.agisci(() => miniatura(g, 1).props.onClick());
     const hm = g.html();
     c("miniatura 2 → «2/6», sola `aria-current` e scorrimento a 400", ["2/6", ["1"], ["scrollTo", "scorritore", { left: 400 }]], [contatore(hm), [...hm.matchAll(/data-miniatura="(\d)"[^>]*aria-current="true"|aria-current="true"[^>]*data-miniatura="(\d)"/g)].map((m) => m[1] ?? m[2]), g.log.findLast((x) => x[0] === "scrollTo")]);
+
+    // E18 C-4: la riga delle miniature mostra 6 miniature e scorre per tenere in vista quella della foto corrente (nodo finto: 400 px di larghezza)
+    {
+      const r = await nuovo(SEI);
+      r.html();
+      const scorse = () => r.log.filter((x) => x[0] === "scrollTo" && x[1] === "miniature").map((x) => x[2]);
+      r.agisci(() => miniatura(r, 1).props.onClick());
+      c("riga delle miniature: la seconda è già in vista, la riga non si muove", [], scorse());
+      r.agisci(() => miniatura(r, 5).props.onClick());
+      c("…la sesta esce dai 400 px: la riga scorre quanto basta per mostrarla intera (5 × 84 + 80 − 400 = 100: la cella è la miniatura da 72 più 4 px di respiro per l'anello per lato)", [{ left: 100 }], scorse());
+      r.nodo("miniature").scrollLeft = 100;
+      r.agisci(() => bottone(r, T.precedente).props.onClick());
+      r.agisci(() => miniatura(r, 0).props.onClick());
+      c("…e tornando alla prima torna a zero (con la freccia «indietro» resta in vista, con la prima a 0)", { left: 0 }, scorse().at(-1));
+    }
 
     // il video
     c("video: finché non si tocca niente `<video>`; la trascrizione c'è solo sulla diapositiva del video", [0, 0], [conta(g.html(), "<video"), conta(g.html(), "<details")]);
