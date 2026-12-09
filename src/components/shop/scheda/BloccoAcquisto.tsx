@@ -225,7 +225,7 @@ export function BloccoAcquisto({
       {nomeCategoria && (
         <Link
           to={hrefCategoria(categoria)}
-          className="shop-anello mt-1 inline-flex min-h-11 items-center gap-1 self-start text-sm leading-5 font-semibold tracking-wide text-ink-muted uppercase"
+          className="shop-anello mt-2 inline-flex min-h-11 items-center gap-1 self-start text-sm leading-5 font-semibold tracking-wide text-ink-muted uppercase"
         >
           <ChevronLeft aria-hidden className="size-4 shrink-0" />
           {nomeCategoria}
