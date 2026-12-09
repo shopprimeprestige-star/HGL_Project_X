@@ -742,11 +742,12 @@ async function proveLoScript({ IG, c, gruppo, radice, INTEST, RIGA_META, CINQUE,
     //  Due schede: quella di Meta (`g.righe`) e quella dei segni (`g.segniRighe`,
     //  `null` finché lo script non la crea).
     g.segniRighe = null;
-    const scheda = (nome, leggi) => {
+    let libro;
+    const scheda = (nome, leggi, padre = () => libro) => {
       const largo = () => Math.max(1, ...leggi().map((r) => r.length));
       return {
         getName: () => nome,
-        getParent: () => libro,
+        getParent: padre,
         getLastRow: () => leggi().length,
         getLastColumn: () => (leggi().length ? largo() : 0),
         appendRow: (v) => { leggi().push([...v]); },
@@ -770,7 +771,7 @@ async function proveLoScript({ IG, c, gruppo, radice, INTEST, RIGA_META, CINQUE,
     };
     const foglio = scheda("Foglio1", () => g.righe);
     const segni = scheda("Invii al CRM", () => g.segniRighe);
-    const libro = {
+    libro = {
       getName: () => "Lead HGL",
       getSheetByName: (n) => (n === "Foglio1" ? foglio : n === "Invii al CRM" && g.segniRighe ? segni : null),
       getSheets: () => (g.segniRighe ? [foglio, segni] : [foglio]),
@@ -780,6 +781,27 @@ async function proveLoScript({ IG, c, gruppo, radice, INTEST, RIGA_META, CINQUE,
         return segni;
       },
     };
+    //  Gli ALTRI fogli (ALTRI_FOGLI): `opz.altri` = [{ id, nome, scheda, righe }]. Ognuno ha la
+    //  sua scheda di Meta (`a.righe`) e la sua «Invii al CRM» (`a.segniRighe`).
+    g.altri = (opz.altri ?? []).map((a) => ({ ...a, righe: a.righe.map((r) => [...r]), segniRighe: null }));
+    const libriAltri = new Map(
+      g.altri.map((a) => {
+        let lib;
+        const sMeta = scheda(a.scheda, () => a.righe, () => lib);
+        const sSegni = scheda("Invii al CRM", () => a.segniRighe, () => lib);
+        lib = {
+          getName: () => a.nome,
+          getSheetByName: (n) => (n === a.scheda ? sMeta : n === "Invii al CRM" && a.segniRighe ? sSegni : null),
+          getSheets: () => (a.segniRighe ? [sMeta, sSegni] : [sMeta]),
+          insertSheet: (n) => {
+            if (n !== "Invii al CRM") throw new Error("scheda inattesa: " + n);
+            a.segniRighe = [];
+            return sSegni;
+          },
+        };
+        return [a.id, lib];
+      }),
+    );
     const sandbox = {
       console: {
         error: (m) => g.errori.push(String(m)),
@@ -799,8 +821,9 @@ async function proveLoScript({ IG, c, gruppo, radice, INTEST, RIGA_META, CINQUE,
       },
       SpreadsheetApp: {
         openById: (id) => {
-          if (id !== FOGLIO_ID) throw new Error("foglio sconosciuto");
-          return libro;
+          if (id === FOGLIO_ID) return libro;
+          if (libriAltri.has(id)) return libriAltri.get(id);
+          throw new Error("foglio sconosciuto");
         },
       },
       ScriptApp: {
@@ -865,6 +888,81 @@ async function proveLoScript({ IG, c, gruppo, radice, INTEST, RIGA_META, CINQUE,
     return [`l:10000000000000${n}`, "2026-10-25T09:14:03+01:00", nome, `p:+39333000${String(n).padStart(4, "0")}`, "CREATED"];
   }
   const INT = ["id", "created_time", "full_name", "phone_number", "lead_status"];
+
+  // ── più fogli (ALTRI_FOGLI, 09/12/2026) ────────────────────────────────────
+  {
+    const ALTRO = "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcd";
+    const INT_IT = ["id", "created_time", "nome_e_cognome", "numero_di_telefono", "lead_status"];
+    const rigaIt = (n) => [`l:20000000000000${n}`, "2026-12-04T10:00:00+01:00", "Anna Esempio", `p:+39333111${String(n).padStart(4, "0")}`, "CREATED"];
+    const altro = (righe, scheda = "03.12.2026 - Form") => [{ id: ALTRO, nome: "Form nuovo", scheda, righe }];
+    const prop = { ALTRI_FOGLI: `https://docs.google.com/spreadsheets/d/${ALTRO}/edit?usp=sharing | 03.12.2026 - Form` };
+
+    const g = google([INT, unaRiga("11")], prop, { altri: altro([INT_IT, rigaIt("01")]) });
+    g.vai("installa");
+    c("più fogli: trigger su tutti e due i fogli, un solo giro a tempo",
+      [`onChange|${FOGLIO_ID}`, `onFormSubmit|${FOGLIO_ID}`, `onChange|${ALTRO}`, `onFormSubmit|${ALTRO}`, "tempo|1"],
+      g.trigger.map((t) => [t.tipo, t.tipo === "tempo" ? t.ogni : t.foglio].join("|")));
+    c("più fogli: partono le righe di tutti e due, ognuna col suo foglio e la sua scheda",
+      [`${FOGLIO_ID}|Lead HGL|Foglio1`, `${ALTRO}|Form nuovo|03.12.2026 - Form`],
+      g.inviati.map((x) => [x.corpo.foglio.id, x.corpo.foglio.nome, x.corpo.foglio.scheda].join("|")));
+    c("più fogli: le colonne del form nuovo viaggiano com'erano", INT_IT, g.inviati[1]?.corpo.intestazioni);
+    c("più fogli: ogni foglio ha la sua «Invii al CRM»", [2, 2], [g.segniRighe?.length, g.altri[0].segniRighe?.length]);
+    c("più fogli: la scheda di Meta del foglio nuovo resta com'era", [[...INT_IT], 2], [g.altri[0].righe[0], g.altri[0].righe.length]);
+    g.vai("giroDiSicurezza");
+    c("più fogli: al giro dopo niente parte due volte", 2, g.inviati.length);
+    g.vai("installa");
+    c("più fogli: installa due volte non raddoppia i trigger", 5, g.trigger.length);
+
+    const gId = google([INT], { ALTRI_FOGLI: `${ALTRO} | 03.12.2026 - Form ;  ; ${ALTRO}` }, { altri: altro([INT_IT, rigaIt("02")]) });
+    gId.vai("installa");
+    c("ALTRI_FOGLI con l'id nudo, «;» e un doppione: un foglio solo in più", [5, 1], [gId.trigger.length, gId.inviati.length]);
+
+    const gNome = google([INT], { ALTRI_FOGLI: `${ALTRO} | Scheda che non c'è` }, { altri: altro([INT_IT, rigaIt("03")]) });
+    let errNome = "";
+    try { gNome.vai("installa"); } catch (e) { errNome = e.message; }
+    c("scheda sbagliata in ALTRI_FOGLI: installa si ferma e lo dice", [true, 0], [/non trovo la scheda/.test(errNome), gNome.inviati.length]);
+
+    const gStorto = google([INT, unaRiga("12")], { ALTRI_FOGLI: "non è un foglio" });
+    gStorto.vai("installa");
+    c("ALTRI_FOGLI illeggibile: avviso, il foglio principale va come prima", [1, true], [gStorto.inviati.length, gStorto.avvisi.some((a) => /ALTRI_FOGLI/.test(a))]);
+
+    const muro = Array.from({ length: 25 }, (_, i) => rigaIt(String(10 + i)));
+    const gMuro = google([INT, unaRiga("13")], { ...prop, GIA_PRESENTI_FATTO: "si" }, { altri: altro([INT_IT, ...muro]) });
+    let errMuro = "";
+    try { gMuro.vai("installa"); } catch (e) { errMuro = e.message; }
+    c("foglio nuovo con 25 righe vecchie: installa chiede segnaGiaPresenti", [true, 0], [/segnaGiaPresenti/.test(errMuro), gMuro.inviati.length]);
+    gMuro.vai("segnaGiaPresenti");
+    c("segnaGiaPresenti tocca solo il foglio nuovo (non segna la riga in arrivo sul principale)",
+      [25, 0, "si"], [gMuro.altri[0].segniRighe.length - 1, gMuro.segniRighe?.length ? gMuro.segniRighe.length - 1 : 0, gMuro.prop[`GIA_PRESENTI_FATTO|${ALTRO}|03.12.2026 - Form`]]);
+    gMuro.vai("installa");
+    c("…poi installa manda solo la riga nuova del principale", [1, FOGLIO_ID], [gMuro.inviati.length, gMuro.inviati[0]?.corpo.foglio.id]);
+
+    //  Lo STESSO foglio con un'altra scheda (il caso vero del 09/12: Meta ha messo il form
+    //  nuovo in una scheda nuova del foglio di sempre).
+    {
+      const gStesso = google([INT, unaRiga("15")], { ALTRI_FOGLI: `${FOGLIO_ID} | Form nuovo` });
+      //  la seconda scheda nel libro principale
+      const righeNuove = [INT_IT, rigaIt("05")];
+      const vera = gStesso.f.SpreadsheetApp.openById(FOGLIO_ID);
+      const getByName = vera.getSheetByName;
+      const primaScheda = vera.getSheets()[0];
+      const nuova = { ...primaScheda, getName: () => "Form nuovo", getLastRow: () => righeNuove.length, getLastColumn: () => INT_IT.length,
+        getRange: (r, col, nr = 1, nc = 1) => ({
+          getValues: () => righeNuove.slice(r - 1, r - 1 + nr).map((x) => x.slice(col - 1, col - 1 + nc)),
+          getDisplayValues: () => righeNuove.slice(r - 1, r - 1 + nr).map((x) => x.slice(col - 1, col - 1 + nc).map(String)),
+        }) };
+      vera.getSheetByName = (n) => (n === "Form nuovo" ? nuova : getByName(n));
+      gStesso.vai("installa");
+      c("stesso foglio, scheda nuova: partono le righe di tutte e due le schede",
+        ["Foglio1", "Form nuovo"], gStesso.inviati.map((x) => x.corpo.foglio.scheda));
+      c("stesso foglio, scheda nuova: i trigger sul foglio una volta sola", 3, gStesso.trigger.length);
+      c("stesso foglio, scheda nuova: i segni nella stessa «Invii al CRM»", 3, gStesso.segniRighe?.length);
+    }
+
+    const gRete = google([INT, unaRiga("14")], prop, { altri: altro([INT_IT, rigaIt("04")]), rispondi: () => ({ codice: 503 }) });
+    gRete.vai("installa");
+    c("CRM non pronto: il giro si ferma al primo invio, non prova anche l'altro foglio", 1, gRete.inviati.length);
+  }
 
   // ── installazione ──────────────────────────────────────────────────────────
   {
