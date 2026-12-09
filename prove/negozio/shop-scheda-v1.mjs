@@ -451,6 +451,14 @@ export async function prove(_mod, { c, gruppo, radice }) {
     const conMiniature = apri({ ...copia(alfa), media: alfa.media.slice(0, 2) });
     c("due foto (miniature sotto la foto): la colonna sta in alto e scorre", [false, true], [/\blg:self-center\b/.test(colonnaDi(conMiniature)?.props.className ?? ""), /sticky/.test(colonnaDi(conMiniature)?.props.className ?? "")]);
     c("griglia a due colonne da `lg` (foto 600 / colonna 536, scarto 64) e una colonna sotto; galleria a tutta larghezza sul telefono (`-mx-4`, `min-[360px]:-mx-6`, poi `sm:mx-0`)", [true, true, true], [/lg:grid-cols-\[minmax\(0,1\.12fr\)_minmax\(0,1fr\)\]/.test(codice), /lg:gap-x-16/.test(codice), /-mx-4[^"]*min-\[360px\]:-mx-6[^"]*sm:mx-0/.test(codice)]);
+    // difetto B (collaudo E18): senza foto la pagina sta su UNA colonna (nessun vuoto a sinistra, nessun pezzo che finisce sotto a sinistra o in una colonna di troppo)
+    const senzaFoto = apri(D.CATALOGO_SENZA_FOTO.find((p) => p.slug === alfa.slug));
+    const htmlSF = senzaFoto.html();
+    const classeGriglia = htmlSF.match(/<div class="(grid [^"]*)"/)?.[1] ?? "";
+    const colonnaSF = colonnaDi(senzaFoto)?.props.className ?? "";
+    c("senza foto: la griglia è a una colonna anche dal computer (nessun `lg:grid-cols-[…]` a due colonne), nessuna galleria vuota", [false, 0], [/lg:grid-cols-\[/.test(classeGriglia), senzaFoto.tutti("GalleriaProdotto").length]);
+    c("senza foto: la colonna d'acquisto sta nella colonna unica (né `lg:col-start-2` né `lg:row-span-3`, né centrata né sticky) e nessun pezzo è a sinistra (`lg:col-start-1`)", [false, false, false, false, 0], [/lg:col-start-2/.test(colonnaSF), /lg:row-span-3/.test(colonnaSF), /lg:self-center|sticky/.test(colonnaSF), /lg:self-start/.test(colonnaSF), conta(htmlSF, "lg:col-start-1")]);
+    c("i pezzi a tutta larghezza occupano TUTTE le colonne (`lg:col-span-full`), mai «due»: in una colonna sola ne nascerebbe una seconda", [false, true], [/lg:col-span-2/.test(htmlSF), /lg:col-span-full/.test(htmlSF)]);
     c("«Di cosa si tratta» sta nella colonna destra, dopo il blocco d'acquisto (e quindi dopo la fiducia), con il filo sopra", [true, true], (() => {
       const col = colonnaDi(a);
       const fig = figli(col);
