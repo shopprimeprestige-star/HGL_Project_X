@@ -43,7 +43,7 @@ const INDIRIZZO = [/scipioni/i, /\bvia\s+[\p{L}' ]{2,40}\s\d{1,4}\b/iu, /\b\d{5}
 export async function prove(_mod, { c, gruppo, radice }) {
   gruppo("NEGOZIO · V1 · T72 · I TESTI DELLO SHOP (23/11/2026)");
   const doc = JSON.parse(readFileSync(join(radice, "prove/negozio/_testi-documento.json"), "utf8"));
-  c("l'elenco del documento è pieno (testi, alt, modello alt)", true, doc.testi.length === 134 && doc.alt.length === 5 && doc.altModelli.length === 1);
+  c("l'elenco del documento è pieno (testi, alt, modello alt)", true, doc.testi.length === 172 && doc.alt.length === 5 && doc.altModelli.length === 1);
 
   let T;
   try {
