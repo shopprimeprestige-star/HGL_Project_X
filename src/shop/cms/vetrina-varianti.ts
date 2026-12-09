@@ -3,10 +3,12 @@
  *   · il colore è a campioni a cerchio con la foto vera del campione; senza campione c'è la PRIMA LETTERA, mai un colore inventato;
  *   · premendo «Aggiungi» senza aver scelto, il fuoco va alla scelta mancante con un messaggio accanto: il bottone NON è mai
  *     disabilitato per questo. Il solo bottone disabilitato è «Esaurito» (variante scelta ed esaurita, o prodotto tutto esaurito);
- *   · una variante esaurita porta la parola «Esaurito» nell'etichetta accessibile (oltre alla diagonale).
+ *   · una variante esaurita porta la parola «esaurito» nell'etichetta accessibile (oltre alla diagonale);
+ *   · E18 (C-15): con due scelte mancanti il messaggio è uno solo («Scegli colore e misura.»), con tre o più è «Scegli prima le opzioni qui sopra.»;
+ *     con una sola variante non c'è niente da scegliere (la scelta è la sua) e sulle patch con più varianti niente è mai preselezionato.
  *  Qui si decide COSA e DOVE, mai la frase: `messaggioMancante` dà la chiave del testo, che le pagine cercano in `testi-shop.ts`.
  *  Fuoco vero e `aria-live` sono [M]/[T] (D103). Nessun React: la prova lo gira senza browser. Disegno: `SelettoreVariante.tsx` (T87a). */
-import { TESTI_SHOP } from "@/landing/testi-shop";
+import { TESTI_PROVVISORI, TESTI_SHOP, riempi } from "@/landing/testi-shop";
 import { varianteDaOpzioni } from "./adattatore";
 import type { ProdottoPubblico } from "./modello";
 
@@ -42,6 +44,33 @@ export function messaggioMancante(opzioni: Opzioni | null | undefined, scelta: S
   return manca ? { opzione: manca.nome, chiave: `scheda.scegli.${chiaveDi(manca.nome)}` } : null;
 }
 
+/** Le opzioni non ancora scelte, in ordine di pagina. */
+const opzioniMancanti = (opzioni: Opzioni | null | undefined, scelta: Scelta | null | undefined): string[] =>
+  (Array.isArray(opzioni) ? opzioni : []).filter((o) => !o.valori.some((v) => v.valore === scelta?.[o.nome])).map((o) => o.nome);
+
+/** Il messaggio accanto alla scelta mancante (E18, C-15) e le opzioni a cui si riferisce, nell'ordine dei dati; `null` se non manca niente.
+ *  Una sola: la frase della singola opzione (`scheda.scegli.<opzione>`; un nome fuori elenco si legge così com'è). Due: «Scegli {una} e {altra}.»
+ *  con i due nomi in minuscolo. Tre o più: la frase unica. */
+export function testoSceltaMancante(opzioni: Opzioni | null | undefined, scelta: Scelta | null | undefined): { testo: string; opzioni: string[] } | null {
+  const nomi = opzioniMancanti(opzioni, scelta);
+  if (nomi.length === 0) return null;
+  const frasi: Record<string, string> = TESTI_PROVVISORI.scheda.scegli;
+  const chiave = chiaveDi(nomi[0]);
+  const testo =
+    nomi.length === 1
+      ? Object.hasOwn(frasi, chiave) ? frasi[chiave] : nomi[0]
+      : nomi.length === 2
+        ? riempi(TESTI_SHOP.schedaNuova.sceltaDue, { colore: nomi[0].toLocaleLowerCase("it"), misura: nomi[1].toLocaleLowerCase("it") })
+        : TESTI_SHOP.schedaNuova.sceltaTre;
+  return { testo, opzioni: nomi };
+}
+
+/** La scelta che vale davvero: con UNA sola variante non c'è niente da scegliere, la scelta è la sua; altrimenti quella del cliente, mai riempita
+ *  (nessuna variante preselezionata sulle patch). */
+export function sceltaEffettiva(p: ProdottoPubblico, scelta: Scelta | null | undefined): Scelta {
+  return p.varianti.length === 1 ? p.varianti[0].opzioni : (scelta ?? {});
+}
+
 /** La variante che ha ESATTAMENTE queste scelte (una regola sola: `varianteDaOpzioni`), o `null`. */
 export function skuScelto(p: ProdottoPubblico, scelta: Scelta | null | undefined): string | null {
   return varianteDaOpzioni(p, scelta as Scelta);
@@ -60,9 +89,9 @@ export function statoBottone(scelta: { disponibile: boolean } | null | undefined
   return varianti.length > 0 && varianti.every((v) => !v.disponibile) ? "esaurito" : "aggiungi";
 }
 
-/** L'etichetta accessibile di un campione o di una pillola: il valore e, se esaurito, la parola «Esaurito» (V1-S4). */
+/** L'etichetta accessibile di un campione o di una pillola: il valore e, se esaurito, la parola «esaurito» (V1-S4; E18: «{valore}, esaurito»). */
 export function etichettaCampione(valore: string, esaurito: boolean): string {
-  return esaurito ? `${valore}, ${TESTI_SHOP.scheda.esaurito}` : valore;
+  return esaurito ? riempi(TESTI_SHOP.schedaNuova.esauritoAria, { valore }) : valore;
 }
 
 /** `valore` dell'opzione `nome` è esaurito, date le ALTRE scelte già fatte? Esaurito = nessuna variante disponibile con quel valore e quelle scelte

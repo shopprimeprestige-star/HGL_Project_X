@@ -1,25 +1,31 @@
-/** ── BloccoAcquisto · VETRINA V1 · T87b ───────────────────────────────────────────────────────────────────────
- *  Il blocco d'acquisto della scheda (SPEC §4.5.4 n. 2-5): testata, prezzo, scelta della variante, «Aggiungi al carrello», conferma, fiducia.
+/** ── BloccoAcquisto · VETRINA V1 · T87b · rifatto per la scheda nuova (E18 · T4) ───────────────────────────────────────────
+ *  Il blocco d'acquisto della scheda (SPEC C-9…C-18): testata, apertura, prezzo, scelta della variante, «Aggiungi al carrello», conferma, fiducia.
  *  Due pezzi, perché la barra d'acquisto (T84a) deve fare LO STESSO gesto e leggere LO STESSO stato:
  *   · `useAcquisto(prodotto, scelta)`: il gesto (messaggio e fuoco alla scelta mancante, carrello, evento, «Aggiunto» per 2 s). La pagina lo
  *     chiama una volta e dà il risultato al blocco e alla barra (`onAggiungi={acquisto.aggiungi}`, `aggiunto`, `esaurito`).
  *  · `BloccoAcquisto`: il disegno. Non ha stato suo: la scelta (`scelta`, `onScegli`) e il gesto (`acquisto`) li tiene la pagina.
- *  Regole (SPEC, V1-S3, V1-S4):
+ *  Regole (SPEC, V1-S3, V1-S4, E18):
  *   · il bottone si spegne SOLO per «Esaurito»; senza scelta resta acceso e il clic porta il fuoco alla scelta mancante (`fuocoSullaScelta`);
  *   · mai una riga nel carrello senza SKU: scelta mancante, combinazione che non esiste, variante esaurita, anteprima, Invisible Derm, prezzo non valido;
- *   · anteprima (bozza vista con la chiave, D94): stesso disegno della scheda vera, senza il bottone (al suo posto la striscia «anteprima») e senza
- *     `ATTRIBUTO_BLOCCO`: il titolare controlla in bozza campioni, spedizione e fiducia, ma niente si compra;
+ *   · nessuna variante preselezionata (la scelta parte vuota, ed è della pagina); con UNA sola variante non c'è niente da scegliere (`sceltaEffettiva`);
+ *   · anteprima (bozza vista con la chiave, D94): stesso disegno della scheda vera, con il bottone disegnato SPENTO al suo posto (`aria-disabled`, nessun
+ *     gestore) e sotto «Anteprima: il bottone è spento.»: il titolare giudica anche il bottone, ma niente si compra;
+ *   · `ATTRIBUTO_BOTTONE` (T1) sta sul SOLO bottone, anche spento: la barra d'acquisto segue il bottone. `ATTRIBUTO_BLOCCO` resta del carrello;
  *   · il prezzo viene dal prodotto del server (variante scelta, o «Da …» se le varianti costano cifre diverse): mai dal carrello o dalla memoria del browser;
- *   · dopo l'aggiunta: «Aggiunto» per 2 s, poi di nuovo «Aggiungi al carrello» (il timer CAMBIA uno stato: T105), e la striscia «{nome} è nel carrello ·
- *     Vai al carrello», che resta finché non si cambia pagina. Nessun avviso a comparsa, nessuna scorciatoia di acquisto immediato.
- *  Cosa decide e cosa no: la logica sta in `vetrina-varianti.ts`, `vetrina-scheda.ts`, `vetrina-eventi.ts`, `vetrina-interazioni.ts`, `vetrina-fiducia.ts`;
- *  qui si collega e si disegna. Le parole stanno in `testi-shop.ts`. Lo monta `PaginaScheda` (T97b): sul computer il blocco è `sticky` (`lg:self-start`
- *  perché in una griglia non si stiri) e porta `ATTRIBUTO_BLOCCO`, così la barra fissa si nasconde finché nome, prezzo e bottone sono a schermo. */
+ *   · dopo l'aggiunta: «Aggiunto» per 2 s, poi di nuovo «Aggiungi al carrello» (il timer CAMBIA uno stato: T105). Telefono: il bottone diventa di
+ *     CONTORNO, la striscia è di solo testo e il passo dopo sta nella barra; computer: bottone pieno e striscia con «Vai al carrello» (un solo pieno per
+ *     schermo). Nessun avviso a comparsa, nessuna scorciatoia di acquisto immediato; un annuncio per chi non vede;
+ *   · non acquistabile (Invisible Derm): testata, apertura, UN bottone blu «Consulenza gratuita» (se la pagina dà `onConsulenza`), «Hair Genius Labs · studio a Roma».
+ *  Cosa decide e cosa no: la logica sta in `vetrina-varianti.ts`, `vetrina-scheda.ts`, `vetrina-eventi.ts`, `vetrina-interazioni.ts`, `vetrina-apertura.ts`,
+ *  `vetrina-venduto-da.ts`; qui si collega e si disegna. Le parole stanno in `testi-shop.ts`. Lo monta `PaginaScheda`: il layout (colonna, sticky) è suo.
+ *  shortcut: nessuna attesa né errore da raccontare («Aggiungiamo…», «Non siamo riusciti ad aggiungerlo», «non è più disponibile»): il carrello aggiunge in
+ *  modo sincrono e nessun dato dice che il prodotto è sparito; quando l'aggiunta passerà da un server, qui nascono i tre stati. */
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { Check } from "lucide-react";
 import { Link } from "@tanstack/react-router";
-import { BloccoFiducia } from "@/components/shop/BloccoFiducia";
-import { ATTRIBUTO_BLOCCO } from "@/components/shop/guscio/BarreFisse";
+import { ChevronLeft } from "lucide-react";
+import { ATTRIBUTO_BOTTONE } from "@/components/shop/guscio/attributo-barra";
+import { FiduciaScheda } from "@/components/shop/scheda/FiduciaScheda";
 import {
   fuocoSullaScelta,
   SelettoreVariante,
@@ -31,16 +37,19 @@ import { useCart } from "@/shop/CartContext";
 import type { ProdottoPubblico } from "@/shop/cms/modello";
 import { cardDaPubblico, badgeProntaConsegna } from "@/shop/cms/vetrina-card";
 import { hrefCategoria } from "@/shop/cms/vetrina-carrello";
+import { testoApertura } from "@/shop/cms/vetrina-apertura";
 import { eventoAggiungi } from "@/shop/cms/vetrina-eventi";
 import { DURATA_AGGIUNTO_MS, statoAggiunta } from "@/shop/cms/vetrina-interazioni";
 import type { Blocco } from "@/shop/cms/vetrina-scheda";
 import type { VoceFiducia } from "@/shop/cms/vetrina-fiducia";
 import {
   messaggioMancante,
+  sceltaEffettiva,
   statoBottone,
   varianteScelta,
   type Scelta,
 } from "@/shop/cms/vetrina-varianti";
+import { accorciaNome, testoSpedizione, testoWhatsapp } from "@/shop/cms/vetrina-venduto-da";
 
 type Variante = ProdottoPubblico["varianti"][number];
 
@@ -78,7 +87,7 @@ const prezzoValido = (n: unknown): n is number =>
   typeof n === "number" && Number.isSafeInteger(n) && n > 0;
 const chiaveDi = (scelta: Scelta) => JSON.stringify(Object.entries(scelta ?? {}).sort());
 
-export function useAcquisto(prodotto: ProdottoPubblico, scelta: Scelta): Acquisto {
+export function useAcquisto(prodotto: ProdottoPubblico, sceltaPagina: Scelta): Acquisto {
   const { add } = useCart();
   const [aggiunta, setAggiunta] = useState<{ slug: string; il: number | null } | null>(null);
   const [tentativo, setTentativo] = useState<Tentativo | null>(null);
@@ -86,6 +95,8 @@ export function useAcquisto(prodotto: ProdottoPubblico, scelta: Scelta): Acquist
   const selettoreRef = useRef<HTMLDivElement>(null);
   useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
 
+  // con una sola variante non c'è niente da scegliere (C-15); con più varianti la scelta è quella del cliente, mai riempita (nessuna preselezione)
+  const scelta = sceltaEffettiva(prodotto, sceltaPagina);
   const vendibile = prodotto.acquistabile === true && !prodotto.anteprima;
   const variante = varianteScelta(prodotto, scelta);
   const manca = messaggioMancante(prodotto.opzioni, scelta);
@@ -101,9 +112,10 @@ export function useAcquisto(prodotto: ProdottoPubblico, scelta: Scelta): Acquist
     (tentato.senzaGruppo
       ? manca?.opzione === tentato.opzione
       : tentato.opzione === null && tentato.chiave === chiave && !manca);
+  // «provane un'altra» ha senso solo se un'altra c'è: con una sola variante esaurita parla il bottone («Esaurito»)
   const frase: FraseBottone | null = nonDisponibile
     ? "nonDisponibile"
-    : variante && !variante.disponibile
+    : variante && !variante.disponibile && prodotto.varianti.length > 1
       ? "esaurita"
       : null;
 
@@ -168,13 +180,26 @@ interface Props {
   scelta: Scelta;
   onScegli: (scelta: Scelta) => void;
   acquisto: Acquisto;
-  /** Le voci di fiducia VERE (`vociFiducia`, T76): da qui la riga «Spedizione» e la riga sotto il bottone. */
+  /** Le voci di fiducia VERE (`vociFiducia`, T76): da qui la riga «Spedizione», le voci sotto «Venduto da…» e il testo WhatsApp sotto i campioni. */
   voci: readonly VoceFiducia[];
   /** I testi confermati dal titolare: servono solo alla pillola «Pronta consegna» (`badgeProntaConsegna`). */
   testi?: Parameters<typeof badgeProntaConsegna>[0];
   /** Centesimi → «289,00 €»: lo stesso formattatore della pagina e delle barre. */
   formatta: (cent: number) => string;
+  /** La tariffa di spedizione: a costo zero la riga dice «Spedizione: gratuita.». Senza, la riga è la voce di `vociFiducia` com'è. */
+  tariffa?: { stato?: string; costoCent?: number | null } | null;
+  /** Apre la consulenza esistente (la pagina la passa e conta il clic come oggi): serve solo al prodotto non acquistabile. Senza, niente bottone. */
+  onConsulenza?: () => void;
 }
+
+// Il ritmo di C-10 sta nei margini dei pezzi (nessun `gap` sulla radice: i pezzi che mancano non lasciano spazi fantasma).
+const APERTURA = "mt-3 text-base leading-6 text-ink-muted lg:text-lg lg:leading-7";
+const BOTTONE = "shop-anello flex h-14 w-full items-center justify-center gap-2 rounded-md px-6 text-base leading-6 font-semibold transition-colors";
+// spento (Esaurito, anteprima): fondo bianco, testo #5C646F, bordo 2 px #7C8695 (3,6:1: il vecchio bordo dava 2,6:1)
+const SPENTO = "border-2 border-[#7C8695] bg-white text-[#5C646F]";
+const PIENO = "bg-[#0A1430] text-white hover:bg-[#1B2A4E]";
+// telefono, dopo l'aggiunta: di contorno, perché il passo dopo è il «Vai al carrello» pieno della barra (un solo pieno per schermo)
+const PIENO_COL_CONTORNO_TELEFONO = `${PIENO} max-lg:border-2 max-lg:border-[#0A1430] max-lg:bg-white max-lg:text-[#0A1430] max-lg:hover:bg-white`;
 
 export function BloccoAcquisto({
   prodotto,
@@ -185,139 +210,173 @@ export function BloccoAcquisto({
   voci,
   testi,
   formatta,
+  tariffa,
+  onConsulenza,
 }: Props) {
   const t = TESTI_SHOP.scheda;
-  const eyebrow = prodotto.categorie?.[0]?.nome?.trim();
-  const riga = prodotto.rigaPresentazione?.trim();
-  const { variante, esaurito, aggiunto } = acquisto;
+  const n = TESTI_SHOP.schedaNuova;
+  const categoria = prodotto.categorie?.[0];
+  const nomeCategoria = categoria?.nome?.trim();
+  const { variante, esaurito, aggiunto, nelCarrello } = acquisto;
 
+  // categoria = il «torna indietro» (area 44, freccina); senza categoria niente riga e il nome sale
   const testata = (
-    <div className="flex flex-col gap-2">
-      {eyebrow && (
-        <p className="text-sm font-semibold uppercase tracking-wide text-ink-muted">{eyebrow}</p>
+    <>
+      {nomeCategoria && (
+        <Link
+          to={hrefCategoria(categoria)}
+          className="shop-anello mt-1 inline-flex min-h-11 items-center gap-1 self-start text-sm leading-5 font-semibold tracking-wide text-ink-muted uppercase"
+        >
+          <ChevronLeft aria-hidden className="size-4 shrink-0" />
+          {nomeCategoria}
+        </Link>
       )}
-      <h1 className="text-balance break-words text-2xl font-bold leading-tight text-[#0A1430] lg:text-4xl">
+      <h1
+        className={`${nomeCategoria ? "" : "mt-5"} min-w-0 text-balance break-words text-[26px]/[30px] font-bold text-[#0A1430] lg:text-[36px]/[41px]`}
+      >
         {prodotto.nome}
       </h1>
-      {riga && <p className="text-base text-ink-muted">{riga}</p>}
-    </div>
+    </>
   );
-  // niente `gap` sulla radice: le zone sotto il bottone sono spesso vuote e un `gap` lascerebbe uno spazio fantasma; i margini stanno sui pezzi che ci sono
+  // sticky sul computer: `lg:self-start` perché in una griglia non si stiri (il layout vero lo decide la pagina)
   const radice = "flex flex-col lg:sticky lg:top-24 lg:self-start";
 
-  // Invisible Derm e simili: la scheda si mostra, non si compra (nessun prezzo, bottone, scelta, spedizione)
-  if (!blocco.acquistabile) return <div className={radice}>{testata}</div>;
+  // Invisible Derm e simili: nessun prezzo, spedizione o scelta; si parte dalla consulenza (l'unico blu pieno della scheda)
+  if (!blocco.acquistabile)
+    return (
+      <div className={radice}>
+        {testata}
+        <p className={APERTURA}>{n.nonAcquistabileApertura}</p>
+        {onConsulenza && (
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={onConsulenza}
+            className={`${BOTTONE} mt-5 bg-brand-scuro text-white hover:brightness-110`}
+          >
+            {TESTI_SHOP.header.consulenza}
+          </button>
+        )}
+        <FiduciaScheda className="mt-4" voci={voci} acquistabile={false} />
+      </div>
+    );
+
+  // il testo di apertura: la riga di presentazione, o la prima frase della descrizione breve (C-12); il resto è di «Di cosa si tratta»
+  const { apertura } = testoApertura({
+    rigaPresentazione: prodotto.rigaPresentazione,
+    descrizioneBreve: prodotto.descrizioneBreve,
+    perChi: prodotto.perChi,
+  });
 
   // il prezzo viene dai dati del server: la variante scelta, o il «da» del prodotto (con «Da …» se le varianti costano cifre diverse)
   const card = cardDaPubblico(prodotto);
   const cent = variante ? variante.prezzoCent : prodotto.prezzoDaCent;
   const prezzo = prezzoValido(cent) ? formatta(cent) : null;
   const conDa = !variante && card.prezziDiversi;
-  const prezzoRiga = prezzo && (
-    <p className="flex flex-wrap items-baseline gap-x-2">
-      <span className="text-2xl font-semibold tabular-nums text-[#0A1430]">
-        {conDa ? riempi(TESTI_PROVVISORI.card.da, { prezzo }) : prezzo}
-      </span>
-      <span className="text-sm text-ink-muted">{TESTI_SHOP.carrello.ivaInclusa}</span>
-    </p>
-  );
 
-  // anteprima (bozza vista con la chiave, D94): si vede com'è, tutta, ma non si vende: manca solo il bottone (al suo posto la striscia)
+  // anteprima (bozza vista con la chiave, D94): si vede com'è, tutta, ma non si vende: il bottone è disegnato spento al suo posto
   const anteprima = !!prodotto.anteprima;
 
-  const spedizione = blocco.rigaSpedizione ? voci.find((v) => v.id === "spedizione")?.testo : null;
+  const spedizione = blocco.rigaSpedizione
+    ? testoSpedizione(voci.find((v) => v.id === "spedizione")?.testo, tariffa)
+    : null;
   const pronta = badgeProntaConsegna(
     testi,
     variante ? variante.disponibile : prodotto.varianti.some((v) => v.disponibile),
   );
-  const nome = (n: string) => riempi(t.nelCarrello, { nome: n });
   const tuttoEsaurito = !prodotto.varianti.some((v) => v.disponibile);
 
   return (
     <div className={radice}>
-      {/* in anteprima non c'è bottone: la barra d'acquisto non ha niente da inseguire, quindi niente `ATTRIBUTO_BLOCCO` */}
-      <div {...(anteprima ? {} : ATTRIBUTO_BLOCCO)} className="flex flex-col gap-4">
-        {testata}
-        {(prezzoRiga || spedizione) && (
-          <div className="flex flex-col gap-1.5">
-            {prezzoRiga}
-            {spedizione && <p className="text-sm text-ink-muted">{spedizione}</p>}
-          </div>
-        )}
-        {pronta && (
-          <span className="self-start rounded-full border border-ink/15 bg-white px-2.5 py-1 text-xs font-semibold text-[#0A1430]">
-            {pronta}
+      {testata}
+      {apertura && <p className={APERTURA}>{apertura}</p>}
+      {prezzo && (
+        <p className="mt-5 flex flex-wrap items-baseline gap-x-2">
+          <span className="text-[22px]/[28px] font-semibold tabular-nums text-[#0A1430] lg:text-[26px]/[32px]">
+            {conDa ? riempi(TESTI_PROVVISORI.card.da, { prezzo }) : prezzo}
           </span>
-        )}
-        <SelettoreVariante
-          prodotto={prodotto}
-          scelta={scelta}
-          onScegli={onScegli}
-          mancante={acquisto.mancante}
-          ref={acquisto.selettoreRef}
-        />
-        {anteprima ? (
-          <p className="flex min-h-14 items-center rounded-md border border-ink/15 bg-white px-4 text-sm font-semibold text-[#0A1430]">
-            {TESTI_PROVVISORI.scheda.anteprimaStriscia}
-          </p>
-        ) : (
-          <button
-            type="button"
-            onClick={acquisto.aggiungi}
-            disabled={esaurito}
-            className={`shop-anello flex h-14 w-full items-center justify-center gap-2 rounded-md px-6 text-base font-semibold transition-colors ${
-              esaurito
-                ? "cursor-not-allowed border-2 border-ink/40 bg-white text-ink-muted"
-                : "bg-[#0A1430] text-white hover:bg-[#1B2A4E]"
-            }`}
-          >
-            {esaurito ? (
-              t.esaurito
-            ) : aggiunto ? (
-              <>
-                <Check aria-hidden className="shop-pop h-5 w-5" />
-                {t.aggiunto}
-              </>
-            ) : (
-              t.aggiungi
-            )}
+          <span className="text-sm leading-5 text-ink-muted">{TESTI_SHOP.carrello.ivaInclusa}</span>
+        </p>
+      )}
+      {spedizione && <p className="mt-1 text-sm leading-5 text-ink-muted">{spedizione}</p>}
+      {pronta && (
+        <span className="mt-3 self-start rounded-full border border-ink/15 bg-white px-2.5 py-1 text-sm leading-5 font-semibold text-[#0A1430]">
+          {pronta}
+        </span>
+      )}
+      <SelettoreVariante
+        prodotto={prodotto}
+        scelta={scelta}
+        onScegli={onScegli}
+        mancante={acquisto.mancante}
+        whatsapp={prodotto.tipo === "patch" ? testoWhatsapp(voci) : null}
+        ref={acquisto.selettoreRef}
+      />
+      {anteprima ? (
+        <>
+          <button type="button" aria-disabled="true" {...ATTRIBUTO_BOTTONE} className={`${BOTTONE} mt-5 ${SPENTO}`}>
+            {t.aggiungi}
           </button>
-        )}
-        {/* Prodotto tutto esaurito: il bottone è spento e la pagina non resta senza uscita (testo del documento: «Continua a guardare»; verso la categoria del prodotto, o lo shop) */}
-        {tuttoEsaurito && (
-          <Link
-            to={hrefCategoria(prodotto.categorie?.[0])}
-            className="shop-anello inline-flex min-h-11 items-center self-start font-semibold text-[#0A1430] underline underline-offset-4"
-          >
-            {TESTI_SHOP.carrello.continua}
-          </Link>
-        )}
-      </div>
-      {/* Le due zone ci sono sempre, anche vuote: una regione `aria-live` che nasce con il testo dentro non viene letta. */}
+          <p className="mt-3 text-sm leading-5 text-ink-muted">{n.anteprimaBottoneSpento}</p>
+        </>
+      ) : (
+        <button
+          type="button"
+          {...ATTRIBUTO_BOTTONE}
+          onClick={acquisto.aggiungi}
+          disabled={esaurito}
+          className={`${BOTTONE} mt-5 ${esaurito ? `cursor-not-allowed ${SPENTO}` : nelCarrello ? PIENO_COL_CONTORNO_TELEFONO : PIENO}`}
+        >
+          {esaurito ? (
+            t.esaurito
+          ) : aggiunto ? (
+            <>
+              <Check aria-hidden className="shop-pop h-5 w-5" />
+              {t.aggiunto}
+            </>
+          ) : (
+            t.aggiungi
+          )}
+        </button>
+      )}
+      {/* Prodotto tutto esaurito: il bottone è spento e la pagina non resta senza uscita (testo del documento: «Continua a guardare»; verso la categoria del prodotto, o lo shop) */}
+      {tuttoEsaurito && (
+        <Link
+          to={hrefCategoria(categoria)}
+          className="shop-anello mt-3 inline-flex min-h-11 items-center self-start font-semibold text-[#0A1430] underline underline-offset-4"
+        >
+          {TESTI_SHOP.carrello.continua}
+        </Link>
+      )}
+      {/* Le zone ci sono sempre, anche vuote: una regione `aria-live` o `status` che nasce con il testo dentro non viene letta. */}
       <div aria-live="polite">
         {acquisto.frase && (
-          <p className="mt-3 text-sm text-ink-muted">
+          <p className="mt-3 text-sm leading-5 text-ink-muted">
             {acquisto.frase === "esaurita"
               ? TESTI_PROVVISORI.scheda.sceltaEsaurita
-              : TESTI_PROVVISORI.scheda.sceltaNonDisponibile}
+              : n.combinazioneNonEsiste}
           </p>
         )}
       </div>
-      <div role="status">
-        {acquisto.nelCarrello && (
-          <p className="mt-3 flex items-center justify-between gap-3 flex-wrap rounded-md border border-ink/10 bg-white px-4 text-sm text-[#0A1430]">
-            <span className="min-w-0 grow basis-28 py-2">{nome(prodotto.nome)}</span>
-            <Link
-              to="/shop/carrello"
-              className="shop-anello inline-flex min-h-11 shrink-0 items-center font-semibold underline underline-offset-4"
-            >
-              {t.vaiAlCarrello}
-            </Link>
-          </p>
-        )}
+      <div role="status" className="sr-only">
+        {aggiunto && riempi(n.annuncioAggiunto, { nome: prodotto.nome })}
       </div>
-      {/* La spedizione, quando c'è, sta già in testata (e la decide `blocco`): nella riga di fiducia non si ripete mai. */}
-      <BloccoFiducia className="mt-5" voci={voci.filter((v) => v.id !== "spedizione")} />
+      {nelCarrello && (
+        <p className="mt-3 flex items-center justify-between gap-3 flex-wrap min-h-12 rounded-md border border-ink/10 bg-white px-4 text-sm leading-5 text-[#0A1430] max-lg:min-h-0 max-lg:border-0 max-lg:bg-transparent max-lg:px-0">
+          <span className="min-w-0 grow basis-28 py-2">
+            <span className="lg:hidden">{riempi(n.strisciaTelefono, { nome: prodotto.nome })}</span>
+            <span className="max-lg:hidden">{riempi(t.nelCarrello, { nome: accorciaNome(prodotto.nome) })}</span>
+          </span>
+          <Link
+            to="/shop/carrello"
+            className="shop-anello inline-flex min-h-11 shrink-0 items-center font-semibold underline underline-offset-4 max-lg:hidden"
+          >
+            {t.vaiAlCarrello}
+          </Link>
+        </p>
+      )}
+      {/* La spedizione, quando c'è, sta già sotto il prezzo (la decide `blocco`): nella riga di fiducia non si ripete mai. */}
+      <FiduciaScheda className="mt-4" voci={voci} />
     </div>
   );
 }

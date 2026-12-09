@@ -2,18 +2,20 @@
  *  La scelta della variante nella scheda (SPEC §4.5.4 n. 3): un gruppo per ogni opzione del prodotto.
  *  · Il colore è a campioni a cerchio con la foto vera del campione (senza foto: la prima lettera su fondo notte, mai una tinta inventata);
  *    le altre opzioni (misura, lunghezza, base…) sono pillole. Ogni bersaglio è da 44 px.
- *  · Il valore scelto ha l'anello (bordo notte) e la spunta; il suo nome sta sulla riga dell’etichetta («Colore  Castano», SPEC §4.5.4; T114).
- *  · Un valore esaurito ha la diagonale e la parola «Esaurito» nell'etichetta accessibile (V1-S4), ma si può scegliere: è così che il
+ *  · Il valore scelto ha l'anello (bordo notte) e la spunta; il suo nome sta nell'etichetta («Colore: Castano», E18 C-15). Nessuna preselezione:
+ *    senza scelta l'etichetta è solo «Colore». Con UNA sola variante non c'è niente da scegliere e il selettore non si disegna.
+ *  · Un valore esaurito ha la diagonale e la parola «esaurito» nell'etichetta accessibile (V1-S4), ma si può scegliere: è così che il
  *    bottone d'acquisto (T87b) diventa «Esaurito». Nessun radio è mai `disabled`.
  *  · Tastiera da `radiogroup`: una sola tappa per gruppo (il valore scelto, o il primo); frecce, Home e End spostano e scelgono.
- *  · Manca una scelta (`mancante`, dato da `messaggioMancante`): il messaggio sta accanto al gruppo, in una zona `aria-live`.
+ *  · Manca una scelta (`mancante`, dato da `messaggioMancante`): il messaggio (`testoSceltaMancante`: uno solo anche con più scelte mancanti) sta
+ *    ACCANTO all'etichetta del primo gruppo mancante, rosso `#B3261E` con icona e parola, `role="alert"`; i gruppi che mancano prendono il bordo 2 px rosso.
+ *  · WhatsApp (solo se `whatsapp` è dato: patch con testo confermato): una riga di testo con icona sotto i campioni del colore, mai un bottone.
  *  Cosa decide e cosa no: le regole sono in `vetrina-varianti.ts` (campioni, esaurito, etichette, SKU) e `vetrina-interazioni.ts` (frecce);
  *  qui si disegna. Il componente è controllato (`scelta` entra, `onScegli` esce): lo stato lo tiene la pagina. Le parole stanno in
  *  `testi-shop.ts`. Il fuoco alla scelta mancante lo porta `fuocoSullaScelta`, chiamata da T87b; il montaggio nella pagina è di T97b. */
 import { useId, type KeyboardEvent, type Ref } from "react";
-import { Check, CircleAlert } from "lucide-react";
+import { Check, CircleAlert, MessageCircle } from "lucide-react";
 import { FotoShop } from "@/components/shop/FotoShop";
-import { TESTI_PROVVISORI } from "@/landing/testi-shop";
 import { emettiSoloContatore } from "@/lib/tracciamento/api";
 import type { ProdottoPubblico } from "@/shop/cms/modello";
 import { comandoDaTasto, stepGalleria } from "@/shop/cms/vetrina-interazioni";
@@ -22,6 +24,7 @@ import {
   campioniColore,
   etichettaCampione,
   skuScelto,
+  testoSceltaMancante,
   valoreEsaurito,
   type CampioneColore,
   type Scelta,
@@ -58,19 +61,13 @@ export function fuocoSullaScelta(radice: ParentNode | null | undefined, opzione:
   return !!tappa;
 }
 
-/** Il messaggio accanto alla scelta mancante: da `testi-shop.ts` sotto `scheda.scegli.<opzione>`.
- *  shortcut: un'opzione con un nome fuori elenco (testo libero del CRM) mostra il suo nome, senza frase, finché il copywriter non dà un testo per quel nome (o un testo generico). */
-function testoScegli({ opzione, chiave }: Mancante): string {
-  const testi: Record<string, string> = TESTI_PROVVISORI.scheda.scegli;
-  const k = chiave.split(".").pop() ?? "";
-  return Object.hasOwn(testi, k) ? testi[k] : opzione;
-}
-
 type PropsRadio = {
   valore: string;
   scelto: boolean;
   esaurito: boolean;
   tappa: boolean;
+  /** Il gruppo manca: il bordo prende il rosso dell'errore (con il messaggio accanto all'etichetta, mai il solo colore). */
+  errore: boolean;
   onScegli: () => void;
 };
 
@@ -80,6 +77,7 @@ function Campione({
   scelto,
   esaurito,
   tappa,
+  errore,
   onScegli,
 }: Omit<PropsRadio, "valore"> & { c: CampioneColore }) {
   return (
@@ -90,7 +88,7 @@ function Campione({
       aria-label={etichettaCampione(c.valore, esaurito)}
       tabIndex={tappa ? 0 : -1}
       onClick={onScegli}
-      className={`shop-anello relative size-11 rounded-full border-2 p-0.5 ${scelto ? "border-[#0A1430]" : "border-transparent"}`}
+      className={`shop-anello relative size-11 rounded-full border-2 p-0.5 ${scelto ? "border-[#0A1430]" : errore ? "border-[#B3261E]" : "border-transparent"}`}
     >
       <span className="relative flex size-full items-center justify-center overflow-hidden rounded-full bg-[#0A1430] text-base font-semibold text-white">
         {c.campione ? (
@@ -128,7 +126,7 @@ function Campione({
 
 /** Una pillola (misura, lunghezza, base…): contorno notte, scelta = piena notte con testo bianco; esaurita = diagonale.
  *  La spunta c'è in tutte le pillole, invisibile se non scelta: la larghezza non cambia alla scelta e la vicina non si sposta (T109b-4). */
-function Pillola({ valore, scelto, esaurito, tappa, onScegli }: PropsRadio) {
+function Pillola({ valore, scelto, esaurito, tappa, errore, onScegli }: PropsRadio) {
   return (
     <button
       type="button"
@@ -140,7 +138,7 @@ function Pillola({ valore, scelto, esaurito, tappa, onScegli }: PropsRadio) {
       className={`shop-anello relative inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 overflow-hidden rounded-md border-2 px-4 text-base font-semibold ${
         scelto
           ? "border-[#0A1430] bg-[#0A1430] text-white"
-          : `border-[#0A1430]/60 bg-white ${esaurito ? "text-[#0A1430]/65" : "text-[#0A1430]"}`
+          : `${errore ? "border-[#B3261E]" : "border-[#0A1430]/60"} bg-white ${esaurito ? "text-[#0A1430]/65" : "text-[#0A1430]"}`
       }`}
     >
       {valore}
@@ -161,11 +159,16 @@ type PropsGruppo = {
   prodotto: ProdottoPubblico;
   opzione: Opzione;
   scelta: Scelta;
-  mancante: Mancante | null;
+  /** Il messaggio di questo gruppo (il primo che manca), o `null`. */
+  messaggio: string | null;
+  /** Questo gruppo è fra quelli che mancano: bordo rosso. */
+  errore: boolean;
+  /** Il testo WhatsApp sotto i campioni (solo per il gruppo del colore), o `null`. */
+  whatsapp: string | null;
   onScegli: (scelta: Scelta) => void;
 };
 
-function Gruppo({ prodotto, opzione, scelta, mancante, onScegli }: PropsGruppo) {
+function Gruppo({ prodotto, opzione, scelta, messaggio, errore, whatsapp, onScegli }: PropsGruppo) {
   const id = useId();
   const idEtichetta = `${id}-etichetta`;
   const idMessaggio = `${id}-messaggio`;
@@ -180,7 +183,6 @@ function Gruppo({ prodotto, opzione, scelta, mancante, onScegli }: PropsGruppo) 
       prodotto.opzioni.some((o) => o.nome === nome && o.valori.some((v) => v.valore === valore)),
     ),
   );
-  const messaggio = mancante?.opzione === opzione.nome ? testoScegli(mancante) : null;
 
   const scegli = (valore: string) => {
     if (valore === scelto) return;
@@ -207,14 +209,23 @@ function Gruppo({ prodotto, opzione, scelta, mancante, onScegli }: PropsGruppo) 
 
   return (
     <div>
-      {/* l'etichetta e il nome scelto sulla stessa riga («Colore  Castano», come nel documento §4.5.4): niente riga in più sotto i campioni */}
-      <div className="flex flex-wrap items-baseline gap-x-2">
-        <p id={idEtichetta} className="text-sm font-semibold text-[#0A1430]">
-          {opzione.nome}
+      {/* l'etichetta con il nome scelto («Colore: Castano») e, accanto, il messaggio di scelta mancante: stessa riga, a capo se non ci stanno (320 px) */}
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <p
+          id={idEtichetta}
+          data-scelto={aCampioni && scelto ? "" : undefined}
+          className="text-sm font-semibold leading-5 text-[#0A1430]"
+        >
+          {aCampioni && scelto ? `${opzione.nome}: ${scelto}` : opzione.nome}
         </p>
-        {aCampioni && (
-          <p data-scelto className="min-h-5 text-sm text-[#0A1430]/80">
-            {scelto}
+        {messaggio && (
+          <p
+            id={idMessaggio}
+            role="alert"
+            className="flex items-start gap-1.5 text-sm font-semibold leading-5 text-[#B3261E]"
+          >
+            <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            {messaggio}
           </p>
         )}
       </div>
@@ -234,6 +245,7 @@ function Gruppo({ prodotto, opzione, scelta, mancante, onScegli }: PropsGruppo) 
                 scelto={c.valore === scelto}
                 esaurito={valoreEsaurito(prodotto, opzione.nome, c.valore, ancoraValide)}
                 tappa={c.valore === tappa}
+                errore={errore}
                 onScegli={() => scegli(c.valore)}
               />
             ))
@@ -244,18 +256,17 @@ function Gruppo({ prodotto, opzione, scelta, mancante, onScegli }: PropsGruppo) 
                 scelto={v === scelto}
                 esaurito={valoreEsaurito(prodotto, opzione.nome, v, ancoraValide)}
                 tappa={v === tappa}
+                errore={errore}
                 onScegli={() => scegli(v)}
               />
             ))}
       </div>
-      <div id={idMessaggio} aria-live="polite">
-        {messaggio && (
-          <p className="mt-2 flex items-start gap-1.5 text-sm font-semibold text-[#0A1430]">
-            <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            {messaggio}
-          </p>
-        )}
-      </div>
+      {aCampioni && whatsapp && (
+        <p className="mt-2 flex items-start gap-1.5 text-sm leading-5 text-[#5C646F]">
+          <MessageCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          {whatsapp}
+        </p>
+      )}
     </div>
   );
 }
@@ -265,6 +276,7 @@ export function SelettoreVariante({
   scelta,
   onScegli,
   mancante = null,
+  whatsapp = null,
   ref,
 }: {
   prodotto: ProdottoPubblico;
@@ -274,22 +286,28 @@ export function SelettoreVariante({
   onScegli: (scelta: Scelta) => void;
   /** Il risultato di `messaggioMancante`: quale gruppo mostra «Scegli …». */
   mancante?: Mancante | null;
+  /** Il testo WhatsApp confermato (`testoWhatsapp`), solo per le patch: una riga di testo sotto i campioni. `null` = niente. */
+  whatsapp?: string | null;
   /** Per `fuocoSullaScelta(ref.current, opzione)`. */
   ref?: Ref<HTMLDivElement>;
 }) {
   const opzioni = Array.isArray(prodotto.opzioni)
     ? prodotto.opzioni.filter((o) => o.valori.length > 0)
     : [];
-  if (opzioni.length === 0) return null;
+  // una sola variante: niente da scegliere (C-15), nessun selettore e nessun «Scegli»
+  if (opzioni.length === 0 || prodotto.varianti.length === 1) return null;
+  const manca = mancante ? testoSceltaMancante(prodotto.opzioni, scelta) : null;
   return (
-    <div ref={ref} className="space-y-4">
+    <div ref={ref} className="mt-5 space-y-4">
       {opzioni.map((o) => (
         <Gruppo
           key={o.nome}
           prodotto={prodotto}
           opzione={o}
           scelta={scelta ?? {}}
-          mancante={mancante}
+          messaggio={manca && mancante?.opzione === o.nome ? manca.testo : null}
+          errore={!!manca?.opzioni.includes(o.nome)}
+          whatsapp={whatsapp}
           onScegli={onScegli}
         />
       ))}

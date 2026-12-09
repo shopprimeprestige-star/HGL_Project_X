@@ -1,5 +1,7 @@
 /** ── VETRINA V1 · T114 · osservazioni 4, 5, 6 del marketing (24/11/2026) ───────────────────────────────────────────────────
- *  (4) scheda a 390: nome scelto sulla riga dell'etichetta, niente margine per la zona messaggio vuota, spazi più stretti (il bottone sale di 47 px: misura a mano in Chrome);
+ *  (4) scheda a 390: nome scelto sulla riga dell'etichetta, niente margine per la zona messaggio vuota, spazi più stretti (il bottone sale di 47 px: misura a mano in Chrome).
+ *      E18 · T4 (SPEC C-10, C-15): lo spazio non sta più in un `gap` della radice ma nei margini dei pezzi (nessuno spazio fantasma se un pezzo manca), il messaggio di
+ *      scelta mancante sta ACCANTO all'etichetta (non sotto i campioni con `mt-2`);
  *  (5) carrello: riga di fiducia (voci vere) sotto il totale, loader `cms` con le stesse fonti della scheda;
  *  (6) scheda tutta esaurita: uscita «Continua a guardare» verso la categoria. (7) «Roma» ripetuto: NON toccato (D96, vedi lavagna). */
 import { readFileSync } from "node:fs";
@@ -20,9 +22,13 @@ export async function prove(mod, { c, gruppo, radice }) {
   const alfa = D.CATALOGO.find((p) => p.slug === "patch-prova-alfa");
   const h = (await rendiComponente(radice, "src/components/shop/scheda/SelettoreVariante.tsx", "SelettoreVariante", { prodotto: alfa, scelta: { Colore: "Castano" }, onScegli() {} }, {})).html;
   c("T114-4: il nome scelto sta sulla riga dell'etichetta (prima dei campioni, non sotto)", true, h.indexOf("data-scelto") > 0 && h.indexOf("data-scelto") < h.indexOf('role="radiogroup"'));
-  c("T114-4: spazi stretti: gruppi `space-y-4` (non 5), nessun `space-y-2` nel gruppo, messaggio con il suo `mt-2`", [true, false, false, true], [
-    sel.includes('className="space-y-4"'), sel.includes("space-y-5"), sel.includes('<div className="space-y-2">'), /<p className="mt-2 flex items-start/.test(sel)]);
-  c("T114-4: il blocco d'acquisto ha `gap-4` (non 5) fra testata, prezzo, scelta e bottone", [true, false], [/className="flex flex-col gap-4"/.test(blocco), /className="flex flex-col gap-5"/.test(blocco)]);
+  // E18 (C-10, C-15): prima «gruppi `space-y-4`» e «messaggio con il suo `mt-2`»; ora i gruppi hanno 16 fra loro e 20 sopra (`mt-5`), il messaggio è accanto all'etichetta
+  c("T114-4 (E18): spazi: gruppi `mt-5 space-y-4` (16 fra due gruppi, 20 dal pezzo sopra), nessun `space-y-2`; il messaggio è accanto all'etichetta (`role=\"alert\"`), non sotto i campioni con `mt-2`", [true, false, false, true, false], [
+    sel.includes('className="mt-5 space-y-4"'), sel.includes("space-y-5"), sel.includes('<div className="space-y-2">'), /<p\s+id=\{idMessaggio\}\s+role="alert"/.test(sel), /<p className="mt-2 flex items-start gap-1\.5 text-sm font-semibold text-\[#0A1430\]"/.test(sel)]);
+  // E18 (C-10): prima «il blocco d'acquisto ha `gap-4` fra testata, prezzo, scelta e bottone»; ora i margini sono sui pezzi (nome→frase 12, frase→prezzo 20, prezzo→spedizione 4, bottone 20, fiducia 16)
+  c("T114-4 (E18): il blocco non ha `gap` sulla radice; il ritmo sta nei margini dei pezzi: frase `mt-3`, prezzo `mt-5`, spedizione `mt-1`, bottone `mt-5`, fiducia `mt-4`", [false, true, true, true, true, true], [
+    /className="flex flex-col gap-[45]"/.test(blocco), /const APERTURA = "mt-3 /.test(blocco), /<p className="mt-5 flex flex-wrap items-baseline gap-x-2">/.test(blocco), /<p className="mt-1 text-sm leading-5 text-ink-muted">\{spedizione\}/.test(blocco),
+    /\$\{BOTTONE\} mt-5/.test(blocco), /<FiduciaScheda className="mt-4" voci=\{voci\} \/>/.test(blocco)]);
 
   // ── (6)
   const bloccoAcq = { id: "acquisto", acquistabile: true, rigaSpedizione: false };
