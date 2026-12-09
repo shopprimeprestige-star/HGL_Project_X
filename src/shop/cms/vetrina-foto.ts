@@ -15,20 +15,40 @@ export type MisureFoto = { w480: string; w960?: string; w1600?: string };
 export const proporzioni = { quadrata: [1, 1], persona: [4, 5], studio: [4, 3] } as const;
 type Proporzione = readonly [number, number];
 
-export type UsoFoto = "card" | "galleria" | "miniatura" | "hero" | "ritratto" | "pacco" | "colori" | "poster";
+export type UsoFoto = "card" | "galleria" | "miniatura" | "miniaturaGalleria" | "miniaturaBarra" | "correlato" | "hero" | "ritratto" | "pacco" | "colori" | "poster";
 
 /** `riquadro` = il lato più grande (in px CSS) che lo slot raggiunge; `lato` = lato lungo del file di una foto globale (D99,
  *  per le foto del CMS conta la misura più grande offerta). `sizes` descrive il riquadro al browser. */
 export const USI: Record<UsoFoto, { prop: Proporzione; riquadro: number; lato: number; sizes: string }> = {
   card: { prop: proporzioni.quadrata, riquadro: 300, lato: 960, sizes: "(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw" },
-  galleria: { prop: proporzioni.quadrata, riquadro: 640, lato: 1600, sizes: "(min-width: 1024px) 50vw, 100vw" },
+  // E18 (C-1): la foto della scheda è 600 × 600 dal computer, 560 × 560 fra 640 e 1023, a tutta larghezza sul telefono.
+  galleria: { prop: proporzioni.quadrata, riquadro: 600, lato: 1600, sizes: "(min-width: 1024px) 600px, (min-width: 640px) 560px, 100vw" },
   miniatura: { prop: proporzioni.quadrata, riquadro: 96, lato: 480, sizes: "96px" },
+  // E18: usi nuovi della scheda; `miniatura` (carrello, categoria, ricerca…) resta com'è.
+  miniaturaGalleria: { prop: proporzioni.quadrata, riquadro: 72, lato: 480, sizes: "72px" },
+  miniaturaBarra: { prop: proporzioni.quadrata, riquadro: 48, lato: 480, sizes: "48px" },
+  correlato: { prop: proporzioni.quadrata, riquadro: 72, lato: 480, sizes: "72px" },
   hero: { prop: proporzioni.persona, riquadro: 440, lato: 1100, sizes: "(min-width: 768px) 440px, 100vw" },
   ritratto: { prop: proporzioni.quadrata, riquadro: 72, lato: 240, sizes: "72px" },
   pacco: { prop: proporzioni.studio, riquadro: 480, lato: 960, sizes: "(min-width: 768px) 480px, 100vw" },
   colori: { prop: proporzioni.studio, riquadro: 480, lato: 960, sizes: "(min-width: 768px) 480px, 100vw" },
   poster: { prop: proporzioni.persona, riquadro: 480, lato: 960, sizes: "(min-width: 768px) 480px, 100vw" },
 };
+
+/** Come si posa la foto nel riquadro (E18, C-2): `card` = come oggi (riempie, ritaglia); `isolata` = prodotto su fondo chiaro, fuso nella tinta;
+ *  `scena` = adattata senza ritagliare, mai fusa. */
+export type Trattamento = "card" | "isolata" | "scena";
+
+/** Il trattamento lo decide il ruolo già nel database (C-2): principale e confezione = isolata; tutto il resto (scala, foto 2-5, video, campione,
+ *  le foto globali `colori`/`pacco`) = scena. Nessun interruttore nuovo nel CRM. */
+export function trattamentoPerSlot(slot: string): "isolata" | "scena" {
+  return slot === "principale" || slot === "confezione" ? "isolata" : "scena";
+}
+
+/** Margine del palco, in % per lato, per la foto isolata: 6 nel riquadro grande, 4 nelle miniature e nella card del correlato. */
+export function margineDelPalco(nome: UsoFoto): 4 | 6 {
+  return nome === "miniaturaGalleria" || nome === "miniaturaBarra" || nome === "correlato" ? 4 : 6;
+}
 
 const uso = (nome: string) => {
   const u = USI[nome as UsoFoto];
