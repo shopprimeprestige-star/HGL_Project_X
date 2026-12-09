@@ -123,6 +123,13 @@ export async function prove(mod, { c, gruppo, radice }) {
   c("«Nella confezione» per patch e cura, «Cosa contiene» per il kit (elenco di testo, D81)", ["confezione", "confezione", "cosaContiene"], [alfa, shampoo, kit].map((p) => S.bloccheScheda(p, ctx()).find((b) => b.id === "confezione").titolo));
   c("la confezione porta le voci del prodotto", alfa.confezione, S.bloccheScheda(alfa, ctx()).find((b) => b.id === "confezione").voci);
   c("senza voci di confezione: nessun blocco", false, ids({ ...alfa, confezione: [] }).includes("confezione"));
+  // E18 T7 (C-27): la cura con la sola riga «Ingredienti» ha comunque «Cosa c'è dentro» (il blocco c'è, con zero voci: la riga la dà la scheda tecnica)
+  const conIngredienti = (p, extra = {}) => ({ ...p, confezione: [], caratteristiche: [{ etichetta: "Ingredienti", valore: "Acqua, glicerina" }, ...p.caratteristiche], ...extra });
+  c("cura senza voci di confezione ma con «Ingredienti» confermato: il blocco `confezione` c'è, con le voci vuote", [true, []], (() => { const b = S.bloccheScheda(conIngredienti(shampoo), ctx()).find((x) => x.id === "confezione"); return [!!b, b?.voci]; })());
+  c("…il blocco sta al suo posto (dopo «Come si usa», prima delle FAQ) e la scheda tecnica resta", [true, true], (() => { const i = ids(conIngredienti(shampoo)); return [i.indexOf("confezione") > i.indexOf("comeSiUsa") && i.indexOf("confezione") < i.indexOf("faq"), i.includes("schedaTecnica")]; })());
+  c("«Ingredienti» «da confermare», patch e kit con la sola riga «Ingredienti»: niente blocco `confezione` (solo la cura)", [false, false, false], [
+    ids(conIngredienti(shampoo, { caratteristiche: [{ etichetta: "Ingredienti", valore: "da confermare" }] })).includes("confezione"),
+    ids(conIngredienti(alfa)).includes("confezione"), ids(conIngredienti(kit)).includes("confezione")]);
   c("senza passi: niente «Come si usa»", false, ids({ ...alfa, passi: [] }).includes("comeSiUsa"));
   c("senza domande: niente FAQ (e il box resta dopo la scheda tecnica)", [false, true], (() => { const i = ids({ ...alfa, faq: [] }); return [i.includes("faq"), i.indexOf("box") > i.indexOf("schedaTecnica")]; })());
   c("il kit non ha colore né box e ha l'elenco di cosa contiene", ["galleria", "acquisto", "diCosaSiTratta", "comeSiUsa", "confezione", "faq", "schedaTecnica", "avvertenze", "descrizioneCompleta"], ids(kit));

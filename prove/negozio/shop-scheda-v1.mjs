@@ -195,8 +195,8 @@ export async function prove(_mod, { c, gruppo, radice }) {
   const contenuto = { testi: Object.fromEntries(Object.entries(D.TESTI_CONFERMATI_PIENI).map(([k, v]) => [`shop.conf.${k}`, v])), media: {} };
   const cms = (prodotto) => ({ tipo: "cms", prodotto });
   const proprieta = (prodotto, extra = {}) => ({ scheda: cms(prodotto), tariffa: D.TARIFFA_OK, testi: contenuto, cassa, anteprima: false, ...extra });
-  const SLOT = { nome: "slot-in-fondo-al-guscio" };
-  const blocchiDi = (p, carrelloVuoto = true) => M.bloccheScheda(p, { tariffa: D.TARIFFA_OK, testi: M.confermatiDa(contenuto), cassa, carrelloVuoto });
+  const SLOT = { nome: "slot-in-fondo-al-guscio", querySelector: () => null };
+  const blocchiDi = (p, carrelloVuoto = true) => M.bloccheScheda(p, { tariffa: D.TARIFFA_OK, testi: M.confermatiDa(contenuto), cassa, carrelloVuoto, contenuto: { testi: M.testiDi(contenuto), media: M.mediaDi(contenuto) } });
   const pagine = [];
   const apri = (p, extra = {}, opz = { slot: SLOT }) => (pagine.push(monta(M, proprieta(p, extra), opz)), pagine.at(-1));
 
@@ -218,12 +218,17 @@ export async function prove(_mod, { c, gruppo, radice }) {
     const blocco = a.uno("BloccoAcquisto");
     const barra = a.uno("BarraAcquisto");
     c("la barra d'acquisto c'è, nello slot del guscio (portale), una sola", [1, SLOT.nome], [a.tutti("BarraAcquisto").length, trova(a.albero, (e) => e.type === "portale-finto")[0]?.props["data-slot"]]);
-    c("`useAcquisto` è chiamato UNA volta: la barra riceve lo STESSO gesto e gli stessi stati del blocco", [true, true, true], [barra.props.onAggiungi === blocco.props.acquisto.aggiungi, barra.props.aggiunto === blocco.props.acquisto.aggiunto, barra.props.esaurito === blocco.props.acquisto.esaurito]);
+    // prima → dopo (E18 T7): la barra riceve `daBarra` (fa `acquisto.aggiungi` e poi riporta il fuoco), non più `aggiungi` stesso; `aggiunto` è `nelCarrello` (resta), non i 2 s: perché V-25 e C-19
+    c("`useAcquisto` è chiamato UNA volta: la barra riceve lo STESSO stato del blocco (`nelCarrello`, `esaurito`) e fa lo STESSO gesto (un solo gesto: la prova «dalla barra» sotto)", [true, true], [barra.props.aggiunto === blocco.props.acquisto.nelCarrello, barra.props.esaurito === blocco.props.acquisto.esaurito]);
     c("…e nel sorgente `useAcquisto(` compare una volta sola", 1, conta(codice, /\buseAcquisto\(/g));
     const sez1 = a.tutti("SezioniScheda1");
     const sez2 = a.tutti("SezioniScheda2");
-    c("`SezioniScheda1` due volte (parte media, poi testo) e `SezioniScheda2` una, tutte con LO STESSO `blocchi` di `bloccheScheda`", [["media", "testo"], 1, true], [sez1.map((e) => e.props.parte), sez2.length, [...sez1, ...sez2].every((e) => JSON.stringify(e.props.blocchi) === JSON.stringify(blocchiDi(alfa)))]);
-    c("la parte «media» sta nell'albero prima della parte «testo», che sta prima di `SezioniScheda2`", true, (() => { const ordine = trova(a.albero, (e) => ["SezioniScheda1", "SezioniScheda2"].includes(e.type?.name)).map((e) => e.type.name + (e.props.parte ?? "")); return JSON.stringify(ordine) === JSON.stringify(["SezioniScheda1media", "SezioniScheda1testo", "SezioniScheda2"]); })());
+    // prima → dopo (E18 T7, C-21): le sezioni non sono più due gruppi (media, poi testo) con tutti i blocchi, ma un pezzo per blocco NELL'ORDINE dei blocchi (colore, come si usa, confezione, FAQ, scheda tecnica, avvertenze, descrizione, box): sul telefono l'ordine di C-21, sul computer i pannelli a sinistra
+    const ORDINE_PEZZI = ["colore", "comeSiUsa", "confezione", "faq", "schedaTecnica", "avvertenze", "descrizioneCompleta", "box"];
+    const principale = (e) => e.props.blocchi.find((b) => (e.props.parte === "media" ? ["colore", "confezione"] : e.props.parte === "testo" ? ["comeSiUsa", "schedaTecnica", "avvertenze"] : ORDINE_PEZZI).includes(b.id))?.id;
+    const idPezzi = trova(a.albero, (e) => ["SezioniScheda1", "SezioniScheda2"].includes(e.type?.name)).map(principale);
+    c("ogni blocco di sezione ha il suo pezzo (`SezioniScheda1`/`SezioniScheda2` con SOLO i suoi blocchi), nell'ordine di `bloccheScheda`; mai un blocco in due pezzi", [ORDINE_PEZZI.filter((id) => blocchiDi(alfa).some((b) => b.id === id)), true], [idPezzi, sez1.concat(sez2).every((e) => e.props.blocchi.every((b) => blocchiDi(alfa).some((x) => JSON.stringify(x) === JSON.stringify(b))))]);
+    c("(col colore assente) la confezione («media») riceve il suo blocco più la scheda tecnica (la riga «Ingredienti» della cura passa dall'una all'altra); le altre sezioni sono «testo»; prima, con un colore: colore e confezione (`parte` «media») ricevono il solo blocco della loro sezione (la confezione porta con sé la scheda tecnica: la riga «Ingredienti» della cura passa dall'una all'altra); le altre sezioni sono «testo»", [["testo", "media", "testo", "testo"], true], [sez1.map((e) => e.props.parte), sez1.every((e) => e.props.parte === "testo" || e.props.blocchi.every((b) => ["colore", "confezione", "schedaTecnica"].includes(b.id)))]);
     c("`BloccoAcquisto` riceve il blocco `acquisto`, le voci di fiducia vere (da `vociFiducia`) e i testi confermati", [true, true, true], [
       JSON.stringify(blocco.props.blocco) === JSON.stringify(blocchiDi(alfa).find((b) => b.id === "acquisto")),
       JSON.stringify(blocco.props.voci) === JSON.stringify(M.vociFiducia({ tariffa: D.TARIFFA_OK, testi: M.confermatiDa(contenuto), prodotto: alfa, cassa })),
@@ -233,9 +238,10 @@ export async function prove(_mod, { c, gruppo, radice }) {
     c("l'ordine nel documento: foto → H1 → box della consulenza (dopo le FAQ), nessuna consulenza tra il prodotto e il bottone (V1-S1)", true, htmlA.indexOf("<img") < htmlA.indexOf("<h1") && htmlA.indexOf("<h1") < htmlA.indexOf(T.scheda.faq) && htmlA.indexOf(T.scheda.faq) < htmlA.indexOf("<box-consulenza>") && htmlA.indexOf("<box-consulenza>") > htmlA.indexOf("data-barra-nascondi"));
     c("la barra d'acquisto è davvero disegnata (regione con `data-barra-fissa`) e NON c'è nessuna barra della consulenza", [1, 0], [conta(htmlA, 'data-barra-fissa="acquisto"'), conta(htmlA, 'data-barra-fissa="consulenza"')]);
     c("il guscio non ha lo slot: la barra non si disegna (e niente si rompe)", [0, 1], (() => { const s = apri(alfa, {}, { slot: null }); return [s.tutti("BarraAcquisto").length, conta(s.html(), "<h1")]; })());
-    c("il blocco d'acquisto è figlio diretto della colonna di destra (sticky nel blocco): colonna con `lg:col-start-2` e `lg:row-span-2`, nessun antenato con `overflow`", [true, true, false], (() => {
+    // prima → dopo (E18 T7): la colonna è sticky TUTTA (con «Di cosa si tratta»): `lg:row-span-3` (le righe dei pannelli a sinistra) e il blocco sta in una colonna che neutralizza il suo `lg:sticky`
+    c("il blocco d'acquisto è figlio diretto della colonna di destra: colonna con `lg:col-start-2` e `lg:row-span-3`, nessun antenato con `overflow`", [true, true, false], (() => {
       const colonna = trova(a.albero, (e) => figli(e).some((f) => f?.type?.name === "BloccoAcquisto"))[0];
-      return [/\blg:col-start-2\b/.test(colonna?.props.className ?? ""), /\blg:row-span-2\b/.test(colonna?.props.className ?? ""), /overflow/.test(codice)];
+      return [/\blg:col-start-2\b/.test(colonna?.props.className ?? ""), /\blg:row-span-3\b/.test(colonna?.props.className ?? ""), /overflow/.test(codice)];
     })());
     // T102 A12: prima la pagina schiacciava tutti gli h2 a 18 px con `[&_h2]:text-lg`; ora ogni file dà il suo titolo `text-xl md:text-2xl` (20/24 px) e la pagina non forza niente
     const classiTitoli = ["scheda/SezioniScheda1.tsx", "scheda/SezioniScheda2.tsx", "TiServeAnche.tsx"].map((f) => {
@@ -257,7 +263,7 @@ export async function prove(_mod, { c, gruppo, radice }) {
     const varCastano = M.varianteScelta(alfa, sceltaCastano);
     c("`onScegli` della pagina: il blocco riceve la scelta nuova e la variante che le corrisponde", [sceltaCastano, varCastano.sku], [a.uno("BloccoAcquisto").props.scelta, a.uno("BloccoAcquisto").props.acquisto.variante?.sku]);
     const htmlScelto = a.html();
-    c("la barra legge la STESSA scelta: il suo prezzo è quello della variante scelta, dal server", [true, true], [leggibile(htmlScelto.slice(htmlScelto.indexOf('data-barra-fissa="acquisto"'))).includes(formatta(varCastano.prezzoCent)), a.uno("BarraAcquisto").props.onAggiungi === a.uno("BloccoAcquisto").props.acquisto.aggiungi]);
+    c("la barra legge la STESSA scelta: il suo prezzo è quello della variante scelta, dal server", [true, true], [leggibile(htmlScelto.slice(htmlScelto.indexOf('data-barra-fissa="acquisto"'))).includes(formatta(varCastano.prezzoCent)), typeof a.uno("BarraAcquisto").props.onAggiungi === "function"]);
     c("un prodotto con un prezzo solo (cura con una variante): la barra mostra quel prezzo, non «—»", true, (() => { const s = apri(per("balsamo-prova")); const h = s.html(); return leggibile(h.slice(h.indexOf('data-barra-fissa="acquisto"'))).includes(formatta(per("balsamo-prova").prezzoDaCent)); })());
     // un valore che sparisce dal prodotto (stessa pagina, dati nuovi): la scelta si ripulisce da sola
     const senzaCastano = copia(alfa);
@@ -286,13 +292,14 @@ export async function prove(_mod, { c, gruppo, radice }) {
     // ════ 3 · ANTEPRIMA E PRODOTTI CHE NON SI COMPRANO ═════════════════════════════════════════════════════
     const an = apri(alfa, { anteprima: true });
     const htmlAn = an.html();
-    c("anteprima (D94): niente bottone «Aggiungi al carrello», niente barra (anche con lo slot), niente `data-barra-nascondi`", [false, 0, 0, 0], [htmlAn.includes(`>${T.scheda.aggiungi}<`), an.tutti("BarraAcquisto").length, conta(htmlAn, 'data-barra-fissa="acquisto"'), conta(htmlAn, "data-barra-nascondi")]);
-    c("anteprima: selettore, riga «Spedizione», fiducia, prezzo e la striscia «anteprima» ci sono (si controlla la bozza)", [true, true, true, true, true], [conta(htmlAn, 'role="radiogroup"') > 0, leggibile(htmlAn).includes("Spedizione:"), conta(htmlAn, '<ul role="list"') > 0, leggibile(htmlAn).includes(T.carrello.ivaInclusa), leggibile(htmlAn).includes(P.scheda.anteprimaStriscia)]);
+    // prima → dopo (E18 T7, C-20, V-18): «niente bottone, niente barra, niente `data-barra-nascondi`» → «il bottone c'è ma SPENTO (aria-disabled, nessun gestore) con l'attributo `dentro`, la barra c'è ma SPENTA (nel guscio con lo slot)», perché il titolare giudica anche il bottone e la barra e niente si compra
+    c("anteprima (D94, C-20): il bottone «Aggiungi al carrello» c'è ma è spento (`aria-disabled`, mai `disabled`, nessun `onClick`), la barra c'è spenta, un solo `data-barra-nascondi`", [true, true, 1, 1], [htmlAn.includes(`>${T.scheda.aggiungi}<`), /<button[^>]*type="button"[^>]*aria-disabled="true"[^>]*data-barra-nascondi="dentro"/.test(htmlAn) || /<button[^>]*aria-disabled="true"[^>]*data-barra-nascondi="dentro"/.test(htmlAn), an.tutti("BarraAcquisto").length, conta(htmlAn, 'data-barra-fissa="acquisto"')]);
+    c("anteprima: selettore, riga «Spedizione», fiducia, prezzo e la riga «Anteprima: il bottone è spento.» ci sono (si controlla la bozza)", [true, true, true, true, true], [conta(htmlAn, 'role="radiogroup"') > 0, leggibile(htmlAn).includes("Spedizione:"), conta(htmlAn, '<ul role="list"') > 0, leggibile(htmlAn).includes(T.carrello.ivaInclusa), leggibile(htmlAn).includes(T.schedaNuova.anteprimaBottoneSpento)]);
     an.agisci(() => an.uno("BloccoAcquisto").props.onScegli(sceltaCastano));
     an.agisci(() => an.uno("BloccoAcquisto").props.acquisto.aggiungi());
     c("anteprima: nemmeno col gesto si compra (niente nel carrello, nessun evento)", [0, 0], [an.aggiunte.length, an.eventi.length]);
     const conElenco = apri({ ...copia(alfa), anteprima: { nascosti: [] } }, { anteprima: false });
-    c("il prodotto che porta il suo elenco `anteprima` (dal server) vale come anteprima anche se la proprietà è falsa", [0, false], [conElenco.tutti("BarraAcquisto").length, conElenco.html().includes(`>${T.scheda.aggiungi}<`)]);
+    c("il prodotto che porta il suo elenco `anteprima` (dal server) vale come anteprima anche se la proprietà è falsa: barra SPENTA, bottone spento, niente pop-up", [true, true, 0], [conElenco.uno("BarraAcquisto")?.props.spenta, /aria-disabled="true"/.test(conElenco.html()), conta(conElenco.html(), "<popup-uscita")]);
     c("anteprima: nessun pop-up d'uscita", 0, conta(htmlAn, "<popup-uscita"));
     const dm = apri(derm);
     const htmlDm = dm.html();
@@ -347,6 +354,133 @@ export async function prove(_mod, { c, gruppo, radice }) {
     c("nessuna parola vietata, segnaposto, stella né scarsità in nessuno stato disegnato", [[], false], [D.trovaParoleVietate(leggibile(html)), /\{\{|da confermare|Scipioni|ultim[io] pezz|\bstell/i.test(html)]);
     c("la pagina la monta solo la rotta della scheda (T97a; `routeTree.gen.ts` no)", ["src/routes/shop.prodotto.$slug.tsx"], camminaSrc(join(radice, "src/routes")).filter((f) => /PaginaScheda/.test(readFileSync(f, "utf8"))).map((f) => f.slice(radice.length + 1)));
     c("l'unico file di `src/` che importa `PaginaScheda` è la rotta della scheda (nessuno dei pezzi la richiama)", ["src/routes/shop.prodotto.$slug.tsx"], camminaSrc(join(radice, "src")).filter((f) => !f.endsWith("PaginaScheda.tsx") && /pagine\/PaginaScheda/.test(readFileSync(f, "utf8"))).map((f) => f.slice(radice.length + 1)));
+    // ════ 8 · E18 T7: LA PAGINA INTERA CON I PEZZI NUOVI ═══════════════════════════════════════════════════
+    const COLORE = { testi: contenuto.testi, media: { "shop.coloriFoto": "https://media.prova.test/colori.webp" } };
+    const colonnaDi = (pg) => trova(pg.albero, (e) => figli(e).some((f) => f?.type?.name === "BloccoAcquisto"))[0];
+    const idDi = (pg, nome) => pg.tutti(nome).flatMap((e) => (e.props.blocchi ?? []).map((b) => b.id));
+
+    // — `contesto.contenuto` (C-26): senza foto o video del colore nel contenuto, il blocco `colore` non arriva alle sezioni —
+    c("`bloccheScheda` riceve `contenuto`: senza media del colore nel contenuto della pagina il blocco colore NON c'è (e il titolo nemmeno)", [false, false], [idDi(a, "SezioniScheda1").includes("colore"), leggibile(htmlA).includes(T.scheda.coloreTitolo)]);
+    const aCol = apri(alfa, { testi: COLORE });
+    c("…con la foto del colore nel contenuto il blocco c'è e il pannello pure", [true, true], [idDi(aCol, "SezioniScheda1").includes("colore"), leggibile(aCol.html()).includes(T.scheda.coloreTitolo)]);
+    c("`contenuto` si ricava da `testiDi` e `mediaDi` (nel sorgente)", true, /contenuto:\s*\{\s*testi:\s*testiPagina,\s*media:\s*mediaPagina\s*\}/.test(codice));
+
+    // — la galleria sa il tipo (C-7): una patch con la foto del colore la porta seconda —
+    const conLuce = copia(alfa);
+    conLuce.media.find((m) => m.slot === "foto3").sottoRuolo = "colore_luce";
+    const gLuce = apri(conLuce).uno("GalleriaProdotto").props.diapositive.map((d) => d.id);
+    c("patch con `colore_luce`: la galleria della pagina ha la foto del colore seconda (e `ordinaGalleria` senza tipo no)", [M.ordinaGalleria(conLuce.media, "patch").map((d) => d.id), true], [gLuce, gLuce[1] === `${alfa.slug}-foto3` && M.ordinaGalleria(conLuce.media).map((d) => d.id)[1] !== gLuce[1]]);
+    const cura = copia(shampoo);
+    cura.media.find((m) => m.slot === "foto3").sottoRuolo = "colore_luce";
+    c("cura con `colore_luce`: l'ordine di sempre", M.ordinaGalleria(cura.media).map((d) => d.id), apri(cura).uno("GalleriaProdotto").props.diapositive.map((d) => d.id));
+
+    // — «Ti serve anche»: la card nuova, una volta, mai quella condivisa col carrello —
+    const alfaAgg = { ...copia(alfa), correlato: { ...alfa.correlato, sku: "CUR-SHAMPOO-01", aggiungibile: true, prezziDiversi: false } };
+    const htmlAgg = apri(alfaAgg).html();
+    c("«Ti serve anche»: `CorrelatoScheda` una volta, nessun `TiServeAnche`, e `SezioniScheda2` non riceve il blocco", [1, 0, false], [a.tutti("CorrelatoScheda").length, a.tutti("TiServeAnche").length, idDi(a, "SezioniScheda2").includes("tiServeAnche")]);
+    c("…la card dice «Aggiungi {nome} al carrello» e il titolo «Ti serve anche» c'è una volta sola", [true, 1], [htmlAgg.includes(`aria-label="${T.schedaNuova.correlatoAria.replace("{nome}", alfa.correlato.nome)}"`), conta(leggibile(htmlAgg), T.scheda.tiServeAnche)]);
+    c("senza correlato (o per Invisible Derm) nessuna card e nessun titolo «Ti serve anche»", [0, 0], [conta(apri(per("patch-prova-gamma")).html(), T.scheda.tiServeAnche), conta(htmlDm, T.scheda.tiServeAnche)]);
+
+    // — WhatsApp, esclusi, tariffa, consulenza: passano alla pagina resa —
+    const conWa = apri(alfa);
+    const senzaWa = apri(alfa, { testi: { testi: { "shop.conf.reso": "Testo di prova sul reso." }, media: {} } });
+    c("`SezioniScheda1` riceve `whatsapp` solo con il WhatsApp confermato (tutti i pezzi: sì con, no senza)", [true, true], [conWa.tutti("SezioniScheda1").every((e) => e.props.whatsapp === true), senzaWa.tutti("SezioniScheda1").every((e) => e.props.whatsapp === false)]);
+    const indirizziGalleria = M.ordinaGalleria(alfa.media, "patch").flatMap((d) => (d.tipo === "foto" ? [d.src.w480, d.src.w960, d.src.w1600] : [d.video, d.copertina]));
+    c("`SezioniScheda1` riceve `escludi` = gli indirizzi di foto e video già in galleria (nessuno in più, nessuno in meno)", [indirizziGalleria.sort(), indirizziGalleria.sort()], [[...(a.tutti("SezioniScheda1")[0].props.escludi ?? [])].sort(), indirizziGalleria]);
+    c("`BloccoAcquisto` riceve la `tariffa` e `onConsulenza` (senza, «gratuita» non esce e la scheda non acquistabile resta senza bottone blu)", [true, "function"], [blocco.props.tariffa === D.TARIFFA_OK, typeof blocco.props.onConsulenza]);
+    c("pagina resa: «Spedizione: 4,90 €.» con la tariffa; con costo zero «Spedizione: gratuita.»", [true, true, false], (() => {
+      const gratis = apri(alfa, { tariffa: { ...D.TARIFFA_OK, costoCent: 0 } }).html();
+      return [new RegExp(`Spedizione: [^<]*${formatta(490).replace(/[,.]/g, "\\$&")}`).test(leggibile(htmlA)), leggibile(gratis).includes(T.schedaNuova.spedizioneGratuita), leggibile(gratis).includes(formatta(0))];
+    })());
+    c("pagina resa, Invisible Derm: il bottone blu «Consulenza gratuita» c'è, e il suo tocco apre la consulenza (solo contatore, nessun punto nuovo)", [true, [["ClickConsulenza", { punto: "box" }]], true], (() => {
+      const d = apri(derm);
+      d.agisci(() => d.uno("BloccoAcquisto").props.onConsulenza());
+      return [/<button[^>]*aria-haspopup="dialog"[^>]*>Consulenza gratuita</.test(d.html()), d.contatori, trova(d.albero, (e) => e.props?.aperto === true && typeof e.props?.onApertoChange === "function").length === 1];
+    })());
+    c("in anteprima il tocco su «Consulenza gratuita» non conta niente (nessun evento in anteprima)", [], (() => { const d = apri({ ...copia(derm), anteprima: { nascosti: [] } }, { anteprima: true }); d.agisci(() => d.uno("BloccoAcquisto").props.onConsulenza()); return d.contatori; })());
+
+    // — la barra: «Vai al carrello» resta (nelCarrello), non solo i 2 secondi —
+    c("la barra riceve `aggiunto = acquisto.nelCarrello` (resta finché non si cambia pagina), non i 2 s di `aggiunto`", [true, "aggiunto={acquisto.nelCarrello}"], [barra.props.aggiunto === blocco.props.acquisto.nelCarrello, /aggiunto=\{acquisto\.nelCarrello\}/.test(codice) ? "aggiunto={acquisto.nelCarrello}" : "altro"]);
+    c("dopo l'aggiunta la barra dice `aggiunto` e il blocco `nelCarrello`: lo stesso valore", [true, true], [g.uno("BarraAcquisto").props.aggiunto, g.uno("BloccoAcquisto").props.acquisto.nelCarrello]);
+
+    // — anteprima: bottone spento e barra spenta, nessun gestore (C-20, V-18) —
+    const barraAn = an.uno("BarraAcquisto");
+    c("anteprima (guscio con slot): la barra c'è, nello slot, ed è SPENTA; nel guscio senza slot non c'è", [1, true, SLOT.nome, 0], [an.tutti("BarraAcquisto").length, barraAn?.props.spenta, trova(an.albero, (e) => e.type === "portale-finto")[0]?.props["data-slot"], apri(alfa, { anteprima: true }, { slot: null }).tutti("BarraAcquisto").length]);
+    c("barra e bottone spenti in anteprima: `aria-disabled`, nessun `disabled`, niente `AddToCart` e niente nel carrello nemmeno col gesto della barra", [true, 0, 0, 0], (() => {
+      const bar = htmlAn.slice(htmlAn.indexOf('data-barra-fissa="acquisto"'));
+      an.agisci(() => an.uno("BarraAcquisto").props.onAggiungi?.());
+      return [/<button[^>]*aria-disabled="true"/.test(bar), conta(bar.match(/<button[^>]*>/g)?.join("") ?? "", /\sdisabled(=|\s|>)/g), an.aggiunte.length, an.eventi.length];
+    })());
+    c("anteprima: bottone spento nel blocco con la riga «Anteprima: il bottone è spento.»; un solo `data-barra-nascondi=\"dentro\"` (il bottone), mai sul blocco", [1, true, 1], [conta(htmlAn, 'data-barra-nascondi="dentro"'), leggibile(htmlAn).includes(T.schedaNuova.anteprimaBottoneSpento), conta(htmlAn, "data-barra-nascondi")]);
+    c("pagina vera: un solo `data-barra-nascondi=\"dentro\"` e la barra nello slot (non più spenta)", [1, 1, false], [conta(htmlA, 'data-barra-nascondi="dentro"'), conta(htmlA, 'data-barra-fissa="acquisto"'), !!barra.props.spenta]);
+    c("nessun `!inAnteprima` per decidere la barra (l'anteprima la disegna spenta)", false, /!inAnteprima[^;]*createPortal|slot\s*&&[^?]*!inAnteprima/.test(codice));
+
+    // — il fuoco, dopo il tocco sulla barra (V-25): il bottone premuto sparisce, il fuoco va sul collegamento «Vai al carrello» —
+    {
+      const fuochi = [];
+      const link = { focus: () => fuochi.push("link") };
+      const corpo = {};
+      const slotConLink = { nome: SLOT.nome, querySelector: (sel) => (sel.includes("/shop/carrello") ? link : null) };
+      const f = monta(M, proprieta(alfa), { slot: slotConLink });
+      pagine.push(f);
+      globalThis.document.body = corpo;
+      globalThis.document.activeElement = corpo; // il fuoco è «caduto» sul corpo della pagina, come quando il bottone premuto sparisce
+      f.agisci(() => f.uno("BloccoAcquisto").props.onScegli(sceltaCastano));
+      f.agisci(() => f.uno("BarraAcquisto").props.onAggiungi());
+      await Promise.resolve();
+      c("dopo «Aggiungi» dalla barra con il fuoco caduto sul corpo: il fuoco va sul collegamento «Vai al carrello» della barra", [["link"]], [fuochi]);
+      fuochi.length = 0;
+      globalThis.document.activeElement = { altro: true }; // il fuoco è altrove (per esempio il selettore): non si tocca
+      f.agisci(() => f.uno("BarraAcquisto").props.onAggiungi());
+      await Promise.resolve();
+      c("se il fuoco non è caduto (sta su un altro elemento) non si sposta", [[]], [fuochi]);
+    }
+
+    // — il disegno della pagina: griglia, colonna centrata o ferma, sticky solo con schermo alto, nessun titolo vuoto —
+    const una = (slug = "patch-prova-alfa") => D.CATALOGO_UNA_FOTO.find((p) => p.slug === slug);
+    const colonnaRicca = colonnaDi(a)?.props.className ?? "";
+    c("scheda ricca: colonna destra `sticky` solo con schermo alto ≥ 760 (`[@media(min-height:760px)]:lg:sticky`) a `top-24`, in alto (`lg:self-start`), mai centrata", [true, true, true, false], [/\[@media\(min-height:760px\)\]:lg:sticky/.test(colonnaRicca), /\blg:top-24\b/.test(colonnaRicca), /\blg:self-start\b/.test(colonnaRicca), /\blg:self-center\b/.test(colonnaRicca)]);
+    const pov = apri(una());
+    const colonnaPovera = colonnaDi(pov)?.props.className ?? "";
+    c("scheda povera (una foto, niente pannelli a sinistra): colonna centrata sulla foto (`lg:self-center`) e ferma (nessuno `sticky`)", [true, false], [/\blg:self-center\b/.test(colonnaPovera), /sticky/.test(colonnaPovera)]);
+    const poveraColore = apri(una(), { testi: COLORE });
+    c("scheda con una foto sola ma col pannello del colore a sinistra: la colonna sta in alto e scorre (come la ricca)", [false, true], [/\blg:self-center\b/.test(colonnaDi(poveraColore)?.props.className ?? ""), /sticky/.test(colonnaDi(poveraColore)?.props.className ?? "")]);
+    const conMiniature = apri({ ...copia(alfa), media: alfa.media.slice(0, 2) });
+    c("due foto (miniature sotto la foto): la colonna sta in alto e scorre", [false, true], [/\blg:self-center\b/.test(colonnaDi(conMiniature)?.props.className ?? ""), /sticky/.test(colonnaDi(conMiniature)?.props.className ?? "")]);
+    c("griglia a due colonne da `lg` (foto 600 / colonna 536, scarto 64) e una colonna sotto; galleria a tutta larghezza sul telefono (`-mx-4`, `min-[360px]:-mx-6`, poi `sm:mx-0`)", [true, true, true], [/lg:grid-cols-\[minmax\(0,1\.12fr\)_minmax\(0,1fr\)\]/.test(codice), /lg:gap-x-16/.test(codice), /-mx-4[^"]*min-\[360px\]:-mx-6[^"]*sm:mx-0/.test(codice)]);
+    c("«Di cosa si tratta» sta nella colonna destra, dopo il blocco d'acquisto (e quindi dopo la fiducia), con il filo sopra", [true, true], (() => {
+      const col = colonnaDi(a);
+      const fig = figli(col);
+      const i = fig.findIndex((f) => f?.type?.name === "BloccoAcquisto");
+      const dopo = fig.slice(i + 1);
+      return [trova({ props: { children: dopo } }, di("DiCosaSiTratta")).length === 1, dopo.some((f) => /border-t/.test(f?.props?.className ?? ""))];
+    })());
+    c("un solo `DiCosaSiTratta`, e il titolo «Di cosa si tratta» c'è una volta (due versioni dello stesso testo: mai)", [1, 1], [a.tutti("DiCosaSiTratta").length, conta(leggibile(htmlA), T.schedaNuova.diCosaSiTratta)]);
+
+    // — struttura e testi su tutto il catalogo e sui campi mancanti (V-19, V-33, C-33) —
+    const stati = [
+      ["ricca", alfa], ["cura", shampoo], ["kit", kit], ["non acquistabile", derm], ["esaurita", per("patch-prova-epsilon")], ["povera (una foto)", una()],
+      ["senza foto", D.CATALOGO_SENZA_FOTO.find((p) => p.slug === alfa.slug)], ["anteprima", { ...copia(alfa), anteprima: { nascosti: [] } }],
+      ["senza categoria", { ...copia(alfa), categorie: [] }], ["senza apertura", { ...copia(alfa), rigaPresentazione: null, descrizioneBreve: "" }],
+      ["senza spedizione", alfa, { tariffa: D.TARIFFA_ASSENTE }], ["una sola variante", { ...copia(per("balsamo-prova")) }],
+      ["senza sezioni", { ...copia(alfa), passi: [], confezione: [], avvertenze: [], faq: [], caratteristiche: [], descrizioneLunga: null, perChi: null, correlato: null }],
+      ["tutto vuoto", { ...copia(shampoo), passi: [], confezione: [], avvertenze: [], faq: [], caratteristiche: [], descrizioneLunga: null, perChi: null, correlato: null, rigaPresentazione: null, descrizioneBreve: "" }],
+    ];
+    for (const [nome, prodotto, extra] of stati) {
+      const pg = apri(prodotto, { anteprima: !!prodotto.anteprima, ...(extra ?? {}) });
+      const h = pg.html();
+      const t = leggibile(h);
+      const titoli = [...h.matchAll(/<h([1-6])[^>]*>([\s\S]*?)<\/h\1>/g)].map((m) => [Number(m[1]), leggibile(m[2])]);
+      const vuoti = titoli.filter(([, x]) => x === "");
+      // ogni H2 ha qualcosa dopo di sé prima del prossimo titolo (nessun titolo senza contenuto)
+      const orfani = [...h.matchAll(/<h2[^>]*>[\s\S]*?<\/h2>\s*(<h[1-6]|<\/section|<\/div><\/div>)/g)].length;
+      c(`${nome}: un solo H1, nessun titolo vuoto, H2 per le sezioni e H3 solo per le domande, nessun «undefined/null/NaN»`, [1, 0, true, false], [titoli.filter(([l]) => l === 1).length, vuoti.length, titoli.filter(([l]) => l === 3).every(([, x]) => (prodotto.faq ?? []).some((f) => f.d === x)), /undefined|\bnull\b|NaN|\[object/.test(h)]);
+      c(`${nome}: nessun filo orfano (un \`border-t\` di «Di cosa si tratta» solo con il suo contenuto) né due barre né due \`dentro\``, [0, true, true], [orfani, conta(h, "data-di-cosa-si-tratta") === (h.includes(T.schedaNuova.diCosaSiTratta) ? 1 : 0), conta(h, 'data-barra-nascondi="dentro"') <= 1 && conta(h, 'data-barra-fissa="acquisto"') <= 1]);
+      // V-33: la frase di apertura (riga o prima frase) non si ripete in altre sezioni della pagina
+      const apertura = M.bloccheScheda ? (prodotto.rigaPresentazione || "").trim() : "";
+      if (apertura && prodotto.acquistabile) c(`${nome}: la riga di presentazione compare una volta sola nella pagina (V-33)`, 1, conta(t, apertura));
+      void orfani;
+    }
   } finally {
     for (const p of pagine.reverse()) p.smonta();
   }

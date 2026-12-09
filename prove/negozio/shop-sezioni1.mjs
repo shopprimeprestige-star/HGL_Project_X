@@ -224,7 +224,8 @@ export async function prove(mod, { c, gruppo, radice }) {
   const curaSenzaConf = conIngredienti(cura);
   curaSenzaConf.confezione = [];
   const hSenzaConf = await html(curaSenzaConf);
-  c("cura con «Ingredienti» ma senza righe di confezione: il blocco non c'è, quindi niente «Cosa c'è dentro» e la riga resta nella scheda tecnica (una volta)", [false, 1], [hTesto(hSenzaConf, T.dentro), conta(hSenzaConf, /Acqua, glicerina/g)]);
+  // prima → dopo (E18 T7, C-27): `bloccheScheda` ora emette il blocco `confezione` (voci vuote) per la cura con la sola riga «Ingredienti»: «Cosa c'è dentro» c'è e la riga sta lì, una volta sola
+  c("cura con «Ingredienti» ma senza righe di confezione: il blocco c'è (voci vuote), quindi «Cosa c'è dentro» con la riga, e la riga non si ripete nella scheda tecnica (una volta)", [true, 1], [hTesto(hSenzaConf, T.dentro), conta(hSenzaConf, /Acqua, glicerina/g)]);
   c("«Ingredienti» di una riga da confermare o vuota non entra nel «Cosa c'è dentro»", false, /Ingredienti:/.test(await html(cura, { blocchi: blocchiDi(cura).map((b) => (b.id === "schedaTecnica" ? { ...b, righe: [...b.righe, { etichetta: "Ingredienti", valore: "Da confermare" }] } : b)) })));
   c("kit: «Cosa contiene» al posto di «Nella confezione», sempre un elenco di testo", [true, false, true, 2], [hTesto(hKit, T.cosa), hTesto(hKit, T.confezione), kit.confezione.every((v) => sezione(hKit, T.cosa).includes(`>${v}</li>`)), conta(sezione(hKit, T.cosa), /<li\b/g)]);
   const vuotaConf = copia(alfa);

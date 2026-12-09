@@ -219,7 +219,8 @@ export function SezioniScheda1({ prodotto, blocchi, testi = {}, media = {}, part
   const tecnica = (blocchi.find((b) => b.id === "schedaTecnica")?.righe ?? []).filter(rigaVera);
   const ingredienti = prodotto.tipo === "cura" ? tecnica.find((r) => /^ingredienti$/i.test(r.etichetta.trim())) : undefined;
   const vociConfezione = (blocchi.find((b) => b.id === "confezione")?.voci ?? []).filter(vero);
-  const ingredientiNelContenuto = ingredienti && vociConfezione.length > 0 ? ingredienti : undefined;
+  // c'è il blocco `confezione` (anche a voci vuote, E18 T7: la cura con la sola riga «Ingredienti»)
+  const ingredientiNelContenuto = ingredienti && blocchi.some((b) => b.id === "confezione") ? ingredienti : undefined;
   const sezioni: ReactNode[] = [];
   for (const b of blocchi) {
     // il colore è solo delle patch (V1-S5): anche se la pagina passa il blocco per errore, sulla cura non c'è
@@ -228,7 +229,7 @@ export function SezioniScheda1({ prodotto, blocchi, testi = {}, media = {}, part
       if (foto || video) sezioni.push(<Colore key={b.id} testi={testi} media={media} escludi={escludi} whatsapp={whatsapp} onConsulenza={onConsulenza} />);
     } else if (b.id === "confezione" && inMedia) {
       const voci = [...vociConfezione, ...(ingredientiNelContenuto ? [`${ingredientiNelContenuto.etichetta}: ${ingredientiNelContenuto.valore}`] : [])];
-      if (vociConfezione.length) sezioni.push(<Confezione key={b.id} prodotto={prodotto} voci={voci} testi={testi} media={media} />);
+      if (voci.length) sezioni.push(<Confezione key={b.id} prodotto={prodotto} voci={voci} testi={testi} media={media} />);
     } else if (b.id === "comeSiUsa" && inTesto) {
       const passi = (prodotto.passi ?? []).filter(vero);
       if (passi.length) sezioni.push(<ComeSiUsa key={b.id} passi={passi} />);

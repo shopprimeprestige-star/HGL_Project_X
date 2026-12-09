@@ -7,7 +7,9 @@
  *   scrivessero lo stesso testo nel CMS restano affare di chi le scrive.
  *  ⚠️ Mai l'indirizzo dello studio, mai un prezzo, mai una parola vietata nei meta (le righe del documento sono già pulite).
  *  Criteri: V1-C3 (meta unici), V1-C4 (ricerca `noindex`). */
-import { TESTI_SHOP } from "@/landing/testi-shop";
+import { TESTI_SHOP, riempi } from "@/landing/testi-shop";
+import type { ProdottoPubblico } from "./modello";
+import { testoApertura } from "./vetrina-apertura";
 
 export interface MetaPagina {
   titolo: string;
@@ -59,6 +61,33 @@ export function metaCategorie(elenco: readonly CategoriaPerMeta[]): MetaPagina[]
       titolo: scegli("titolo", [scritto(cat.seo?.titolo), riga?.metaTitolo, MODELLO.titolo(cat.nome), MODELLO.titolo(`${cat.nome} (${cat.slug})`)]),
       descrizione: scegli("descrizione", [scritto(cat.seo?.descrizione), riga?.metaDescrizione, MODELLO.descrizione(cat.nome), MODELLO.descrizione(`${cat.nome} (${cat.slug})`)]),
     };
+  });
+}
+
+/** Titolo e descrizione della scheda prodotto (E18 C-32). Il CRM vince, ciascuno per conto suo; altrimenti «{nome} | Hair Genius Shop» (oltre 60: solo il nome) e
+ *  «{riga di presentazione, o prima frase}. Da uno studio di Roma che applica patch.» (oltre 155: solo la riga o la frase). Mai un prezzo. Senza riga né frase
+ *  la descrizione resta vuota: chi chiama tiene quella che aveva (nessun testo inventato). */
+export function metaScheda(p: Pick<ProdottoPubblico, "nome" | "seo" | "rigaPresentazione" | "descrizioneBreve">): MetaPagina {
+  const marchio = riempi(TESTI_SHOP.meta.scheda.titolo, { nome: p.nome });
+  const { apertura } = testoApertura({ rigaPresentazione: p.rigaPresentazione, descrizioneBreve: p.descrizioneBreve });
+  const base = apertura?.replace(/[.!?]+$/, "") ?? "";
+  const completa = base ? riempi(TESTI_SHOP.schedaNuova.metaDescrizione, { testo: base }) : "";
+  // shortcut: una riga di presentazione oltre i 155 segni si taglia secca (il CRM la limita a 90); da rifare a parole intere se il limite cade
+  const descrizione = completa.length <= 155 ? completa : base.length <= 155 ? base : `${base.slice(0, 154).trimEnd()}…`;
+  return {
+    titolo: scritto(p.seo?.titolo) ?? (marchio.length <= 60 ? marchio : p.nome),
+    descrizione: scritto(p.seo?.descrizione) ?? descrizione,
+  };
+}
+
+/** I meta della `head` della scheda (già fatti da `testataScheda`, che non si tocca: porta anche l'immagine, il canonico e il JSON-LD) con i testi di C-32. */
+export function metaDellaScheda<M extends Record<string, unknown>>(meta: readonly M[], p: Parameters<typeof metaScheda>[0]): M[] {
+  const { titolo, descrizione } = metaScheda(p);
+  return meta.map((m) => {
+    if ("title" in m) return { ...m, title: titolo };
+    if (m.property === "og:title") return { ...m, content: titolo };
+    if ((m.name === "description" || m.property === "og:description") && descrizione) return { ...m, content: descrizione };
+    return m;
   });
 }
 

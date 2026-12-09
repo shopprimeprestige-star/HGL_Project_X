@@ -7,7 +7,7 @@
  *   · il box «Non è il prodotto giusto per te?» sta DOPO l'ultima sezione di contenuto e prima di «Ti serve anche»; senza nessuna sezione di
  *     contenuto scende dopo «Ti serve anche». Solo su una patch in vendita con `boxConsulenza`; mai sulla cura, mai sul kit;
  *   · «Ti serve anche»: UNA sola card, mai Invisible Derm, mai senza prezzo (la card ha «Aggiungi»);
- *   · «Avvertenze»: dopo la scheda tecnica, solo se il prodotto ne ha (vuote = nessun blocco);
+ *   · «Avvertenze»: dopo la scheda tecnica (e dopo le FAQ, che stanno prima della scheda tecnica), solo se il prodotto ne ha (vuote = nessun blocco);
  *   · «Scheda tecnica»: nessuna riga «da confermare», nessun segnaposto `{{…}}`, nessuna riga vuota; senza righe il blocco non c'è;
  *   · il kit mostra la sua confezione come «Cosa contiene», un elenco di testo (D81);
  *   · il pop-up d'uscita si monta solo sulla scheda di una patch con il carrello VUOTO (`popupPuoMontarsi`).
@@ -32,7 +32,7 @@ export type Blocco =
   | { id: "confezione"; titolo: "confezione" | "cosaContiene"; voci: string[] }
   | { id: "comeSiUsa" }
   | { id: "schedaTecnica"; righe: Riga[] }
-  /** Le avvertenze del prodotto, dopo la scheda tecnica e prima delle FAQ: un elenco di testo. */
+  /** Le avvertenze del prodotto, dopo la scheda tecnica (che sta dopo le FAQ): un elenco di testo. */
   | { id: "avvertenze"; voci: string[] }
   | { id: "faq" }
   /** La descrizione lunga del prodotto, chiusa di partenza. */
@@ -88,12 +88,14 @@ export function bloccheScheda(p: ProdottoPubblico, contesto?: ContestoScheda | n
   // «Descrizione completa»: mai vuota, mai uguale alla descrizione breve né alla riga di presentazione (lo stesso testo non sta due volte sulla pagina, V-33)
   const lunga = testoPronto(p.descrizioneLunga) ? p.descrizioneLunga.trim() : "";
   const ripete = [p.descrizioneBreve, p.rigaPresentazione].some((t) => typeof t === "string" && confronto(t) === confronto(lunga));
+  // la cura con la sola riga «Ingredienti» ha comunque «Cosa c'è dentro» (C-27): le voci sono vuote, la riga la porta la scheda tecnica (`SezioniScheda1` la sposta)
+  const ingredienti = p.tipo === "cura" && righe.some((r) => /^ingredienti$/i.test(r.etichetta.trim()));
   // le sezioni di contenuto (C-21, numeri 1-8), nell'ordine in cui si disegnano
   const sezioni: Blocco[] = [
     ...(diCosa.resto || diCosa.perChi ? [{ id: "diCosaSiTratta", ...diCosa } as const] : []),
     ...(p.tipo === "patch" && (contesto?.contenuto === undefined || coloreHaMedia(contesto.contenuto)) ? [{ id: "colore" } as const] : []),
     ...(pieno(p.passi) ? [{ id: "comeSiUsa" } as const] : []),
-    ...(pieno(p.confezione) ? [{ id: "confezione", titolo: p.tipo === "kit" ? "cosaContiene" : "confezione", voci: p.confezione } as const] : []),
+    ...(pieno(p.confezione) || ingredienti ? [{ id: "confezione", titolo: p.tipo === "kit" ? "cosaContiene" : "confezione", voci: pieno(p.confezione) ? p.confezione : [] } as const] : []),
     ...(pieno(p.faq) ? [{ id: "faq" } as const] : []),
     ...(righe.length > 0 ? [{ id: "schedaTecnica", righe } as const] : []),
     ...(pieno(p.avvertenze) ? [{ id: "avvertenze", voci: p.avvertenze } as const] : []),

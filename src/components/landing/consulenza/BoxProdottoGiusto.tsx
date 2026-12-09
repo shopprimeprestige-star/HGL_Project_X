@@ -28,7 +28,7 @@ export function BoxProdottoGiusto({
   const chiara = variante === "chiara";
   const s = TESTI_SHOP.scheda;
   const t = chiara
-    ? { titolo: s.boxTitolo, testo: s.boxTesto, bottone: s.boxBottone }
+    ? { titolo: s.boxTitolo, testo: TESTI_SHOP.schedaNuova.boxTesto, bottone: s.boxBottone }
     : TESTI_CONSULENZA.box;
   const radice = useRef<HTMLElement | null>(null);
   const [scelta, setScelta] = useState<IdProblema | null>(null);
