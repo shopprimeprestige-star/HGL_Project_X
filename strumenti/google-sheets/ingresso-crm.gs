@@ -16,6 +16,12 @@
  *   CRM_TOKEN   = <la chiave segreta SHEETS_INGRESSO_TOKEN>
  *   SCHEDA      = nome della scheda con i lead (facoltativo: senza, la prima)
  *   OGNI_MINUTI = 5 per il giro di sicurezza ogni 5 minuti; assente o altro valore: 1 (vedi la guida)
+ *   ALTRI_FOGLI = facoltativo: altri fogli da leggere OLTRE a FOGLIO_ID (09/12/2026), uno per
+ *                 riga o separati da «;», ognuno «id o indirizzo del foglio | nome della scheda».
+ *                 Senza nome della scheda si legge la prima. Esempio:
+ *                 https://docs.google.com/spreadsheets/d/<id>/edit | 03.12.2026 - Form
+ *                 Ogni foglio ha la sua scheda «Invii al CRM». Dopo averne aggiunto uno:
+ *                 segnaGiaPresenti (se ha già righe da NON mandare), poi installa.
  *
  * ⚠️ LA SCHEDA DI META NON SI TOCCA (27/10/2026). Una colonna in più nella riga dei
  * titoli confonde l'integrazione di Meta: ha scritto il lead nuovo SOPRA i titoli e
@@ -53,19 +59,51 @@ function controllaProprieta_() {
   return { url: url, chiave: chiave, id: id };
 }
 
+/** I fogli da leggere: il principale (FOGLIO_ID, SCHEDA) e quelli di ALTRI_FOGLI, senza doppioni.
+ *  `gia` = la proprietà che dice «segnaGiaPresenti fatto» per QUEL foglio. */
+function fogli_() {
+  var p = prop_(), c = controllaProprieta_();
+  var elenco = [{ id: c.id, scheda: p.getProperty('SCHEDA') || '', altro: false, gia: 'GIA_PRESENTI_FATTO' }];
+  String(p.getProperty('ALTRI_FOGLI') || '').split(/[\n;]+/).forEach(function (voce) {
+    if (!voce.trim()) return;
+    var bar = voce.indexOf('|');
+    var id = idDa_(bar < 0 ? voce : voce.slice(0, bar));
+    var nome = bar < 0 ? '' : voce.slice(bar + 1).trim();
+    if (!id) { console.warn('ALTRI_FOGLI: non capisco «' + voce.trim().slice(0, 80) + '», lo salto'); return; }
+    for (var i = 0; i < elenco.length; i++) if (elenco[i].id === id) return;
+    elenco.push({ id: id, scheda: nome, altro: true, gia: 'GIA_PRESENTI_FATTO|' + id });
+  });
+  return elenco;
+}
+
+/** L'id del foglio da un id o da un indirizzo intero (…/d/<id>/edit…). */
+function idDa_(testo) {
+  var t = String(testo || '').trim(), m = t.match(/\/d\/([A-Za-z0-9_-]{20,})/);
+  if (m) return m[1];
+  return /^[A-Za-z0-9_-]{20,}$/.test(t) ? t : '';
+}
+
 /** Mette i trigger e fa il primo giro. Si può rilanciare: non raddoppia niente. */
 function installa() {
-  var c = controllaProprieta_();
-  var sh = scheda_(c.id), letto = leggi_(sh), segni = segni_(sh.getParent());
-  if (!letto) throw new Error('Nella scheda non trovo la riga dei titoli (quella con «' + TITOLO_GUIDA + '»).');
-  travasaVecchi_(letto, segni);
-  if (!prop_().getProperty('GIA_PRESENTI_FATTO') && senzaSegno_(letto, segni).length > MAX_RIGHE_SENZA_SEGNO) {
-    throw new Error('Ci sono più di ' + MAX_RIGHE_SENZA_SEGNO + ' righe senza segno: lancia prima segnaGiaPresenti ' +
-      '(oppure, se vuoi davvero mandarle tutte, imposta la proprietà GIA_PRESENTI_FATTO = si).');
-  }
+  controllaProprieta_();
+  var elenco = fogli_();
+  elenco.forEach(function (f) {
+    var sh = scheda_(f);
+    if (!sh) throw new Error('Nel foglio ' + f.id + ' non trovo la scheda «' + f.scheda + '» (controlla ALTRI_FOGLI).');
+    var letto = leggi_(sh), segni = segni_(sh.getParent());
+    if (!letto) throw new Error('Nella scheda «' + sh.getName() + '» non trovo la riga dei titoli (quella con «' + TITOLO_GUIDA + '»).');
+    travasaVecchi_(letto, segni);
+    if (!prop_().getProperty(f.gia) && senzaSegno_(letto, segni).length > MAX_RIGHE_SENZA_SEGNO) {
+      throw new Error('Nel foglio «' + sh.getParent().getName() + '» ci sono più di ' + MAX_RIGHE_SENZA_SEGNO +
+        ' righe senza segno: lancia prima segnaGiaPresenti ' +
+        '(oppure, se vuoi davvero mandarle tutte, imposta la proprietà ' + f.gia + ' = si).');
+    }
+  });
   togliTrigger_();
-  ScriptApp.newTrigger('quandoCambia').forSpreadsheet(c.id).onChange().create();
-  ScriptApp.newTrigger('quandoCambia').forSpreadsheet(c.id).onFormSubmit().create();
+  elenco.forEach(function (f) {
+    ScriptApp.newTrigger('quandoCambia').forSpreadsheet(f.id).onChange().create();
+    ScriptApp.newTrigger('quandoCambia').forSpreadsheet(f.id).onFormSubmit().create();
+  });
   var ogni = Number(prop_().getProperty('OGNI_MINUTI')) === 5 ? 5 : 1;
   ScriptApp.newTrigger('giroDiSicurezza').timeBased().everyMinutes(ogni).create();
   giroDiSicurezza();
@@ -84,21 +122,35 @@ function togliTrigger_() {
 function quandoCambia(e) { invia_(); }
 function giroDiSicurezza() { invia_(); }
 
-/** Segna come già presenti le righe che ci sono adesso, senza inviarle. */
+/** Segna come già presenti le righe che ci sono adesso, senza inviarle. Con più fogli
+ *  tocca solo quelli non ancora segnati (un foglio appena aggiunto): le righe in arrivo
+ *  sui fogli già collegati non si segnano per sbaglio. Se sono tutti segnati, li rifà tutti. */
 function segnaGiaPresenti() {
-  var c = controllaProprieta_();
-  var sh = scheda_(c.id), letto = leggi_(sh), segni = segni_(sh.getParent());
-  if (letto) travasaVecchi_(letto, segni);
-  if (letto) senzaSegno_(letto, segni).forEach(function (r) {
-    scriviSegno_(segni, impronta_(r.valori), 'già presente prima del collegamento');
+  controllaProprieta_();
+  var elenco = fogli_(), nuovi = elenco.filter(function (f) { return !prop_().getProperty(f.gia); });
+  (nuovi.length ? nuovi : elenco).forEach(function (f) {
+    var sh = scheda_(f);
+    if (!sh) throw new Error('Nel foglio ' + f.id + ' non trovo la scheda «' + f.scheda + '» (controlla ALTRI_FOGLI).');
+    var letto = leggi_(sh), segni = segni_(sh.getParent());
+    if (letto) travasaVecchi_(letto, segni);
+    if (letto) senzaSegno_(letto, segni).forEach(function (r) {
+      scriviSegno_(segni, impronta_(r.valori), 'già presente prima del collegamento');
+    });
+    prop_().setProperty(f.gia, 'si');
   });
-  prop_().setProperty('GIA_PRESENTI_FATTO', 'si');
 }
 
-function scheda_(id) {
-  var ss = SpreadsheetApp.openById(id);
-  var nome = prop_().getProperty('SCHEDA');
-  return (nome && ss.getSheetByName(nome)) || ss.getSheets()[0];
+/** La scheda dei lead. Il foglio principale, senza SCHEDA o con un nome che non c'è, usa
+ *  la prima (come sempre); un foglio di ALTRI_FOGLI con un nome che non c'è dà null:
+ *  meglio fermarsi che mandare una scheda sbagliata. */
+function scheda_(f) {
+  var ss = SpreadsheetApp.openById(f.id);
+  if (f.scheda) {
+    var sh = ss.getSheetByName(f.scheda);
+    if (sh) return sh;
+    if (f.altro) return null;
+  }
+  return ss.getSheets()[0];
 }
 
 /** La scheda dei segni, a parte da quella di Meta. Se non c'è la crea in fondo. */
@@ -220,20 +272,32 @@ function invia_() {
   var lucchetto = LockService.getScriptLock();
   if (!lucchetto.tryLock(1000)) return;              // c'è già un invio in corso: il giro dopo arriva entro un minuto
   try {
-    var c;
-    try { c = controllaProprieta_(); } catch (x) { console.error(x.message); return; }
-    var sh = scheda_(c.id), letto = leggi_(sh);
-    if (!letto) { console.warn('Non trovo la riga dei titoli (' + TITOLO_GUIDA + '): non mando niente'); return; }
+    var c, elenco;
+    try { c = controllaProprieta_(); elenco = fogli_(); } catch (x) { console.error(x.message); return; }
+    var giro = { inizio: Date.now(), fatte: 0, ferma: false };
+    for (var n = 0; n < elenco.length && !giro.ferma; n++) {
+      //  un foglio che non si apre (permessi, id sbagliato) non blocca gli altri
+      try { inviaFoglio_(c, elenco[n], giro); } catch (x) { console.error('Foglio ' + elenco[n].id + ': ' + x.message); }
+    }
+  } finally { lucchetto.releaseLock(); }
+}
+
+/** Manda le righe senza segno di UN foglio. `giro.ferma` = la rete o il CRM non vanno:
+ *  inutile provare gli altri fogli. Il tetto di righe e di tempo vale per tutto il giro. */
+function inviaFoglio_(c, f, giro) {
+    var sh = scheda_(f);
+    if (!sh) { console.warn('Nel foglio ' + f.id + ' non trovo la scheda «' + f.scheda + '»: non mando niente'); return; }
+    var letto = leggi_(sh);
+    if (!letto) { console.warn('Non trovo la riga dei titoli (' + TITOLO_GUIDA + ') in «' + sh.getName() + '»: non mando niente'); return; }
     var segni = segni_(sh.getParent());
     travasaVecchi_(letto, segni);
     var daMandare = senzaSegno_(letto, segni);
-    var inizio = Date.now(), fatte = 0;
-    for (var i = 0; i < daMandare.length && fatte < MAX_RIGHE_PER_GIRO; i++) {
-      if (Date.now() - inizio > MAX_MS) break;
+    for (var i = 0; i < daMandare.length && giro.fatte < MAX_RIGHE_PER_GIRO; i++) {
+      if (Date.now() - giro.inizio > MAX_MS) { giro.ferma = true; break; }
       var r = daMandare[i], impronta = impronta_(r.valori);
       var corpo = JSON.stringify({
         versione: 1,
-        foglio: { id: c.id, nome: sh.getParent().getName().slice(0, 100), scheda: sh.getName().slice(0, 100) },
+        foglio: { id: f.id, nome: sh.getParent().getName().slice(0, 100), scheda: sh.getName().slice(0, 100) },
         //  il CRM vuole riga ≥ 2 (la 1 sono i titoli): un lead scritto da Meta SOPRA i
         //  titoli è in riga 1, e con 1 il CRM lo rifiuterebbe (400) e andrebbe perso
         riga: Math.max(2, r.riga), intestazioni: letto.intestazioni, valori: r.valori
@@ -248,8 +312,8 @@ function invia_() {
           method: 'post', contentType: 'application/json', payload: corpo,
           headers: { 'X-HGL-Token': c.chiave }, muteHttpExceptions: true, followRedirects: false
         });
-      } catch (err) { console.warn('Rete: riprovo al prossimo giro'); break; }   // la rete ferma il giro
-      fatte++;
+      } catch (err) { console.warn('Rete: riprovo al prossimo giro'); giro.ferma = true; break; }   // la rete ferma il giro
+      giro.fatte++;
       var codice = risposta.getResponseCode();
       if (codice === 200) {
         var esito = {};
@@ -259,11 +323,13 @@ function invia_() {
         scriviSegno_(segni, impronta, 'non inviata: ' + (codice === 413 ? 'riga troppo lunga' : 'riga non leggibile'));
       } else if (codice === 401) {
         console.error('Chiave rifiutata dal CRM: controlla CRM_TOKEN');            // non insiste
+        giro.ferma = true;
         break;
       } else if (codice !== 500) {
         // 503 (non pronto, tetto del giorno) ma anche 404 (indirizzo sbagliato, CRM non ancora
         // pubblicato), 3xx, 429, 502/504/52x (Cloudflare): non c'entra la riga, si ferma il giro
         console.warn('CRM non raggiungibile o non pronto (codice ' + codice + '): riprovo al prossimo giro');
+        giro.ferma = true;
         break;
       } else {
         // 500: è l'unico codice che il CRM usa per un errore di QUESTA riga. Si conta su di lei
@@ -273,7 +339,6 @@ function invia_() {
         else prop_().setProperty(k, String(n));
       }
     }
-  } finally { lucchetto.releaseLock(); }
 }
 
 function frase_(e) {
