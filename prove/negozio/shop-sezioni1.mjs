@@ -1,18 +1,19 @@
-/** ── VETRINA V1 · T88a · SEZIONI SOTTO IL BLOCCO D'ACQUISTO, PRIMA PARTE ───────
+/** ── VETRINA V1 · T88a + E18 T6b · SEZIONI SOTTO IL BLOCCO D'ACQUISTO, PRIMA PARTE, E «TI SERVE ANCHE» DELLA SCHEDA ───────
  *  Il componente VERO `SezioniScheda1` disegnato con esbuild + react-dom/server (aiuti di `_rende.mjs`) con i dati inventati di
- *  `_dati-vetrina.mjs`: «Il colore, alla luce del giorno» (solo patch), «Nella confezione» (kit: «Cosa contiene»), «Come si usa»
- *  (passi numerati), «Scheda tecnica» (tabella, mai una riga «da confermare») e «Avvertenze» (dopo la scheda tecnica, solo con voci).
+ *  `_dati-vetrina.mjs`: «Il colore, alla luce del giorno» (solo patch, solo con foto o video), «Cosa c'è dentro» (cura) / «Nella confezione»
+ *  (patch) / «Cosa contiene» (kit) come riga che si apre, «Come si usa» (passi numerati), «Scheda tecnica» (riga che si apre, mai una riga
+ *  «da confermare») e «Avvertenze» (solo con voci). In fondo `CorrelatoScheda`, la card nuova di «Ti serve anche» (E18 C-30).
  *  Regole: slot vuoti = il blocco perde il media e tiene il testo (V1-T5); video senza copertina = non si disegna; nessuna sezione vuota
  *  (testo di riserva se il testo manca); nessuna stella, nessun «da confermare», nessuna parola vietata (V1-S5, V1-T6).
  *  `FotoShop` e `VideoSlot` sono quelli veri. Nessuna rete, nessun browser: fuoco e scorrimento restano [M]. */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CATALOGO, CATALOGO_SENZA_FOTO, INVISIBLE_DERM, TARIFFA_OK, trovaParoleVietate } from "./_dati-vetrina.mjs";
+import { CATALOGO, CATALOGO_SENZA_FOTO, INVISIBLE_DERM, TARIFFA_OK, carrelloFinto, trovaParoleVietate } from "./_dati-vetrina.mjs";
 import { gestore, rendiComponente } from "./_rende.mjs";
 
 const per = (slug, catalogo = CATALOGO) => catalogo.find((p) => p.slug === slug);
 /** Il testo che si legge: senza marcatura, spazi fissi come spazi. */
-const leggibile = (html) => html.replace(/<[^>]*>/g, " ").replace(/ /g, " ").replace(/\s+/g, " ").trim();
+const leggibile = (html) => html.replace(/<[^>]*>/g, " ").replace(/ /g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ").trim();
 const conta = (html, re) => (html.match(re) ?? []).length;
 const attr = (tag, nome) => (tag?.match(new RegExp(`\\s${nome}="([^"]*)"`, "i")) ?? [])[1];
 const copia = (x) => structuredClone(x);
@@ -40,33 +41,47 @@ export async function prove(mod, { c, gruppo, radice }) {
   const dati = (contenuto = SALVATI) => ({ testi: KC.testiDi(contenuto), media: KC.mediaDi(contenuto) });
   const VUOTO = dati({ testi: {}, media: {} });
 
-  const blocchiDi = (p) => KS.bloccheScheda(p, { tariffa: TARIFFA_OK });
+  // L'ordine lo decide `bloccheScheda`; il componente disegna nell'ordine in cui riceve i blocchi. Qui li si mette nell'ordine di C-21 (come si usa prima
+  // della confezione), così la prova è uguale prima e dopo il cambio di `bloccheScheda` (T6a).
+  const C21 = ["galleria", "acquisto", "diCosaSiTratta", "colore", "comeSiUsa", "confezione", "faq", "schedaTecnica", "avvertenze", "descrizioneCompleta", "box", "tiServeAnche"];
+  const blocchiDi = (p) => KS.bloccheScheda(p, { tariffa: TARIFFA_OK }).sort((a, b) => C21.indexOf(a.id) - C21.indexOf(b.id));
   const disegna = async (p, extra = {}, stato = {}) => {
     const { blocchi = blocchiDi(p), contenuto = dati(), ...resto } = extra;
     return rendiComponente(radice, file, "SezioniScheda1", { prodotto: p, blocchi, testi: contenuto.testi, media: contenuto.media, ...resto }, stato);
   };
   const html = async (p, extra, stato) => (await disegna(p, extra, stato)).html;
+  /** I titoli (h2) di una pagina, come testo. Le righe che si aprono hanno il titolo dentro un bottone dentro l'h2. */
+  const titoli = (h) => [...h.matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2>/g)].map((m) => leggibile(m[1]));
   /** Il pezzo di HTML della sezione col titolo `titolo` (dal suo `<section` al `</section>`). */
   const sezione = (h, titolo) => {
-    const i = h.indexOf(`>${titolo}</h2>`);
+    const i = h.indexOf(`>${esc(titolo)}</`);
     if (i < 0) return "";
     const da = h.lastIndexOf("<section", i);
     return h.slice(da, h.indexOf("</section>", i) + 10);
   };
-  const hTesto = (h, t) => h.includes(`>${t}</h2>`);
-  const T = { colore: "Il colore, alla luce del giorno", confezione: "Nella confezione", cosa: "Cosa contiene", uso: "Come si usa", tecnica: "Scheda tecnica", avv: "Avvertenze" };
+  const hTesto = (h, t) => titoli(h).includes(t);
+  const T = { colore: "Il colore, alla luce del giorno", confezione: "Nella confezione", cosa: "Cosa contiene", dentro: "Cosa c'è dentro", uso: "Come si usa", tecnica: "Scheda tecnica", avv: "Avvertenze" };
+  /** Una riga che si apre: il bottone nell'h2, chiuso a server, e il suo contenuto (sempre nel DOM, `hidden`). */
+  const riga = (s) => {
+    const b = s.match(/<button\b[^>]*aria-expanded="[^"]*"[^>]*>/)?.[0];
+    const id = attr(b, "aria-controls");
+    return { bottone: b, id, aperta: attr(b, "aria-expanded"), contenuto: id ? s.match(new RegExp(`<div\\b[^>]*id="${id}"[^>]*>`))?.[0] : undefined };
+  };
 
   const alfa = per("patch-prova-alfa");
   const hAlfa = await html(alfa);
   const tAlfa = leggibile(hAlfa);
 
   // ════ 1 · LE SEZIONI, L'ORDINE, I TITOLI ═══════════════════════════════════
-  c("una patch: i cinque titoli, ognuno un h2", [1, 1, 1, 1, 1], [T.colore, T.confezione, T.uso, T.tecnica, T.avv].map((t) => conta(hAlfa, new RegExp(`<h2\\b[^>]*>${t}</h2>`, "g"))));
-  c("ordine: colore, confezione, come si usa, scheda tecnica, avvertenze", true, [T.colore, T.confezione, T.uso, T.tecnica, T.avv].map((t) => hAlfa.indexOf(`>${t}<`)).every((n, i, v) => n > 0 && (i === 0 || n > v[i - 1])));
-  c("ogni sezione è una <section> col titolo come nome (aria-labelledby che punta al suo h2)", true, [T.colore, T.confezione, T.uso, T.tecnica, T.avv].every((t) => {
+  c("una patch: i cinque titoli, ognuno un h2 (e nessun altro)", [T.colore, T.uso, T.confezione, T.tecnica, T.avv], titoli(hAlfa));
+  // prima → dopo, perché: «colore, confezione, come si usa» → «colore, come si usa, confezione» (C-21: come si usa prima del contenuto)
+  c("ordine (C-21): colore, come si usa, confezione, scheda tecnica, avvertenze", true, [T.colore, T.uso, T.confezione, T.tecnica, T.avv].map((t) => hAlfa.indexOf(`>${t}<`)).every((n, i, v) => n > 0 && (i === 0 || n > v[i - 1])));
+  // prima → dopo, perché: le due sezioni che ora sono una riga che si apre hanno il titolo dentro il bottone (non c'è un id sull'h2): il nome è `aria-label` = il titolo
+  c("ogni sezione è una <section> col titolo come nome (aria-labelledby che punta al suo h2; per le righe che si aprono, aria-label uguale al titolo)", true, [T.colore, T.confezione, T.uso, T.tecnica, T.avv].every((t) => {
     const s = sezione(hAlfa, t);
-    const id = attr(s.match(/^<section\b[^>]*>/)?.[0], "aria-labelledby");
-    return !!id && new RegExp(`<h2\\b[^>]*id="${id}"`).test(s);
+    const apertura = s.match(/^<section\b[^>]*>/)?.[0];
+    const id = attr(apertura, "aria-labelledby");
+    return (!!id && new RegExp(`<h2\\b[^>]*id="${id}"`).test(s)) || attr(apertura, "aria-label") === t;
   }));
   c("i testi vengono da `testi-shop.ts`: nessun titolo scritto nel componente", [false, true], [/Il colore, alla luce del giorno|Nella confezione|Scheda tecnica|Come si usa|Hai dubbi tra due tonalit/.test(sorgente.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "")), /TESTI_SHOP\.scheda/.test(sorgente)]);
   c("nessuna stella, recensione, barrato, ombra, gradiente nel disegno e nessuna parola vietata", [[], false], [trovaParoleVietate(hAlfa), /\bstar\b|stell|recension|★|shadow|gradient|backdrop|blur/i.test(hAlfa)]);
@@ -83,12 +98,17 @@ export async function prove(mod, { c, gruppo, radice }) {
   const hTesto2 = await html(alfa, { parte: "testo" });
   c("`parte=\"media\"`: solo colore e confezione", [true, true, false, false, false], [T.colore, T.confezione, T.uso, T.tecnica, T.avv].map((t) => hTesto(hMedia, t)));
   c("`parte=\"testo\"`: solo come si usa, scheda tecnica, avvertenze", [false, false, true, true, true], [T.colore, T.confezione, T.uso, T.tecnica, T.avv].map((t) => hTesto(hTesto2, t)));
-  c("le due parti insieme dicono quello che dice il disegno intero", leggibile(hAlfa), `${leggibile(hMedia)} ${leggibile(hTesto2)}`);
+  // prima → dopo, perché: le due parti messe in fila (colore, confezione | come si usa…) non sono più nell'ordine del disegno intero (C-21: come si usa prima della confezione); dicono le stesse sezioni e le stesse parole
+  c("le due parti insieme dicono quello che dice il disegno intero (stesse sezioni, stesse parole; l'ordine è dei blocchi)", [[...titoli(hAlfa)].sort(), leggibile(hAlfa).split(" ").sort()], [[...titoli(hMedia), ...titoli(hTesto2)].sort(), `${leggibile(hMedia)} ${leggibile(hTesto2)}`.split(" ").sort()]);
 
   // ════ 2 · IL COLORE, ALLA LUCE DEL GIORNO (solo patch) ═════════════════════
   const sColore = sezione(hAlfa, T.colore);
   const tColore = leggibile(sColore);
-  c("colore: il testo del documento e la chiusura", [true, true], [tColore.includes("A schermo i colori possono cambiare. Nelle foto vedi il campione alla luce del giorno, vicino a una base vera."), tColore.includes("Hai dubbi tra due tonalità? Scrivici, scegliamo insieme.")]);
+  // prima → dopo, perché: il testo cambia secondo i media (foto e video / solo foto / solo video, 3.2 F) e la chiusura c'è solo con WhatsApp confermato (C-26)
+  const TXT = { fotoVideo: "A schermo i colori possono cambiare. Nelle foto e nel video vedi il campione alla luce del giorno, vicino a una base vera.", foto: "A schermo i colori possono cambiare. Nelle foto vedi il campione alla luce del giorno, vicino a una base vera.", video: "A schermo i colori possono cambiare. Nel video vedi il campione alla luce del giorno, vicino a una base vera." };
+  const CHIUSURA = "Hai dubbi tra due tonalità? Scrivici, scegliamo insieme.";
+  c("colore con foto e video: il testo «foto e video»; senza WhatsApp confermato nessuna chiusura", [true, false, false, false], [tColore.includes(TXT.fotoVideo), tColore.includes("Hai dubbi"), tColore.includes(TXT.foto), tColore.includes(TXT.video)]);
+  c("colore con WhatsApp confermato: la chiusura c'è, una volta", 1, conta(leggibile(sezione(await html(alfa, { whatsapp: true }), T.colore)), /Hai dubbi tra due tonalità\? Scrivici, scegliamo insieme\./g));
   const imgColore = sColore.match(/<img\b[^>]*>/g) ?? [];
   const fotoColore = imgColore.find((i) => attr(i, "src") === SALVATI.media["shop.coloriFoto"]);
   c("colore: la foto dell'anello colori è una <img> vera (FotoShop), 4:3, con la descrizione del CMS, lazy", [true, "960", "720", "lazy", true], [!!fotoColore, attr(fotoColore, "width"), attr(fotoColore, "height"), attr(fotoColore, "loading"), /aspect-ratio:\s*4\s*\/\s*3/.test(sColore)]);
@@ -100,18 +120,21 @@ export async function prove(mod, { c, gruppo, radice }) {
   c("colore: i media stanno PRIMA del testo nell'ordine del documento (la <img> prima del titolo)", true, sColore.indexOf("<img") < sColore.indexOf(`>${T.colore}</h2>`));
   c("colore: due colonne (media a sinistra) solo se c'è lo spazio per davvero: container query, non la larghezza dello schermo", [true, false], [/@container/.test(sColore) && /@2xl:grid-cols-2/.test(sColore), /\b(md|lg|sm):grid-cols-2/.test(sColore)]);
 
-  // ── slot vuoti (V1-T5) ──
-  const hColoreVuoto = await html(alfa, { contenuto: VUOTO });
-  const sColoreVuoto = sezione(hColoreVuoto, T.colore);
-  c("colore con tutti gli slot vuoti: resta il solo testo, nessuna <img>, nessun bottone, nessun riquadro grigio", [true, 0, 0, false], [leggibile(sColoreVuoto).includes("A schermo i colori possono cambiare"), conta(sColoreVuoto, /<img\b/g), conta(sColoreVuoto, /<button\b/g), /@2xl:grid-cols-2/.test(sColoreVuoto)]);
+  // ── slot vuoti (V1-T5): senza foto né video del colore la sezione non c'è (C-26: prima prometteva foto che potevano non esserci) ──
+  c("colore con tutti gli slot vuoti: nessuna sezione, nemmeno con WhatsApp confermato (prima restava il solo testo)", [false, false], [hTesto(await html(alfa, { contenuto: VUOTO }), T.colore), hTesto(await html(alfa, { contenuto: VUOTO, whatsapp: true }), T.colore)]);
   const senzaCopertina = dati({ ...SALVATI, media: { ...SALVATI.media, "shop.coloriPoster": "" } });
   const sSenzaCopertina = sezione(await html(alfa, { contenuto: senzaCopertina }), T.colore);
-  c("video SENZA copertina = non si disegna (né bottone né testo parlato); la foto resta", [0, 0, false, true], [conta(sSenzaCopertina, /<button\b/g), conta(sSenzaCopertina, /<video\b/g), /Leggi il testo del video/.test(sSenzaCopertina), sSenzaCopertina.includes(SALVATI.media["shop.coloriFoto"])]);
+  c("video SENZA copertina = non si disegna (né bottone né testo parlato); la foto resta e il testo è quello «solo foto»", [0, 0, false, true, true], [conta(sSenzaCopertina, /<button\b/g), conta(sSenzaCopertina, /<video\b/g), /Leggi il testo del video/.test(sSenzaCopertina), sSenzaCopertina.includes(SALVATI.media["shop.coloriFoto"]), leggibile(sSenzaCopertina).includes(TXT.foto)]);
   const soloFoto = dati({ ...SALVATI, media: { "shop.coloriFoto": SALVATI.media["shop.coloriFoto"] } });
   const sSoloFoto = sezione(await html(alfa, { contenuto: soloFoto }), T.colore);
-  c("solo la foto: niente video, niente «Guarda come si abbina il colore», niente testo parlato (non c'è il video)", [true, 0, false, false], [sSoloFoto.includes(SALVATI.media["shop.coloriFoto"]), conta(sSoloFoto, /<button\b/g), /Guarda come si abbina/.test(sSoloFoto), /Leggi il testo del video/.test(sSoloFoto)]);
+  c("solo la foto: testo «solo foto», niente video, niente «Guarda come si abbina il colore», niente testo parlato (non c'è il video)", [true, true, 0, false, false], [sSoloFoto.includes(SALVATI.media["shop.coloriFoto"]), leggibile(sSoloFoto).includes(TXT.foto), conta(sSoloFoto, /<button\b/g), /Guarda come si abbina/.test(sSoloFoto), /Leggi il testo del video/.test(sSoloFoto)]);
+  const soloVideo = dati({ ...SALVATI, media: { ...SALVATI.media, "shop.coloriFoto": "" } });
+  const sSoloVideo = sezione(await html(alfa, { contenuto: soloVideo }), T.colore);
+  c("solo il video: testo «solo video», nessuna <img> di foto, il bottone «Guarda come si abbina il colore» c'è, il testo parlato c'è", [true, 1, false, true, true], [leggibile(sSoloVideo).includes(TXT.video), conta(sSoloVideo, /<button\b/g), sSoloVideo.includes(SALVATI.media["shop.coloriFoto"]), /Guarda come si abbina il colore/.test(sSoloVideo), /Leggi il testo del video/.test(sSoloVideo)]);
+  c("solo il video, senza video usabile e senza foto: nessuna sezione (video senza copertina non conta)", false, hTesto(await html(alfa, { contenuto: dati({ ...SALVATI, media: { "shop.coloriVideo": SALVATI.media["shop.coloriVideo"] } }) }), T.colore));
   const senzaAlt = dati({ testi: { "shop.coloriFoto.alt": "" }, media: SALVATI.media });
-  c("una foto senza la sua descrizione non si disegna (il video non c'entra: ha la sua)", 0, conta(sezione(await html(alfa, { contenuto: senzaAlt }), T.colore).replace(/<button[\s\S]*?<\/button>/g, ""), /<img\b[^>]*colori-foto/g));
+  const sSenzaAlt = sezione(await html(alfa, { contenuto: senzaAlt }), T.colore);
+  c("una foto senza la sua descrizione non si disegna (il video non c'entra: ha la sua) e il testo diventa «solo video»", [0, true], [conta(sSenzaAlt.replace(/<button[\s\S]*?<\/button>/g, ""), /<img\b[^>]*colori-foto/g), leggibile(sSenzaAlt).includes(TXT.video)]);
 
   // ── testo parlato e descrizioni: senza vero non si disegna ──
   const sParlato = async (parlato) => sezione(await html(alfa, { contenuto: { testi: { ...dati().testi, "shop.coloriTrascrizione": parlato }, media: dati().media } }), T.colore);
@@ -121,12 +144,24 @@ export async function prove(mod, { c, gruppo, radice }) {
   c("copertina SENZA descrizione: il video non si disegna (né bottone né testo parlato); la foto resta", [0, false, true], [conta(await conAlt("shop.coloriPoster.alt"), /<button\b/g), /<details\b/.test(await conAlt("shop.coloriPoster.alt")), (await conAlt("shop.coloriPoster.alt")).includes(SALVATI.media["shop.coloriFoto"])]);
   c("video SENZA descrizione: il video non si disegna (la descrizione dà il nome al bottone)", [0, false], [conta(await conAlt("shop.coloriVideo.alt"), /<button\b/g), /<details\b/.test(await conAlt("shop.coloriVideo.alt"))]);
 
-  // ── la chiusura: un'azione solo se la pagina la dà ──
-  c("colore: senza `onConsulenza` la chiusura è solo testo (nessun <button> oltre al video)", 1, conta(sColore, /<button\b/g));
+  // ── la chiusura: solo con WhatsApp confermato, e un'azione solo se la pagina la dà ──
+  c("colore: senza `whatsapp` nessuna chiusura, nemmeno se la pagina dà `onConsulenza` (prima c'era sempre)", [false, 1], [/Hai dubbi/.test(leggibile(sezione(await html(alfa, { contenuto: soloFoto, onConsulenza: () => {} }), T.colore))), conta(sColore, /<button\b/g)]);
+  const sSoloTesto = sezione(await html(alfa, { contenuto: soloFoto, whatsapp: true }), T.colore);
+  c("colore: con WhatsApp ma senza `onConsulenza` la chiusura è solo testo (nessun <button>)", [true, 0], [leggibile(sSoloTesto).includes(CHIUSURA), conta(sSoloTesto, /<button\b/g)]);
   let chiamate = 0;
-  const prova = await disegna(alfa, { contenuto: VUOTO, onConsulenza: () => (chiamate += 1) });
+  const prova = await disegna(alfa, { contenuto: soloFoto, whatsapp: true, onConsulenza: () => (chiamate += 1) });
   const sConsulenza = sezione(prova.html, T.colore);
-  c("colore: con `onConsulenza` la frase «Hai dubbi tra due tonalità? Scrivici, scegliamo insieme.» è un bottone da 44 px, un clic = una chiamata", [1, true, true, 1], [conta(sConsulenza, /<button\b/g), /<button\b(?=[^>]*type="button")(?=[^>]*min-h-11)[^>]*>Hai dubbi tra due tonalità\? Scrivici, scegliamo insieme\.<\/button>/.test(sConsulenza), !leggibile(sConsulenza.replace(/<button[\s\S]*?<\/button>/g, "")).includes("Hai dubbi"), (gestore(prova.pagina, "button", "Hai dubbi")(), chiamate)]);
+  c("colore: con WhatsApp e `onConsulenza` la frase «Hai dubbi tra due tonalità? Scrivici, scegliamo insieme.» è un bottone da 44 px, un clic = una chiamata", [1, true, true, 1], [conta(sConsulenza, /<button\b/g), /<button\b(?=[^>]*type="button")(?=[^>]*min-h-11)[^>]*>Hai dubbi tra due tonalità\? Scrivici, scegliamo insieme\.<\/button>/.test(sConsulenza), !leggibile(sConsulenza.replace(/<button[\s\S]*?<\/button>/g, "")).includes("Hai dubbi"), (gestore(prova.pagina, "button", "Hai dubbi")(), chiamate)]);
+
+  // ── sul telefono non ripete foto e video già in galleria (C-26): `escludi` = gli indirizzi, nascosti sotto i 1024 px (non tolti: sul computer ci sono) ──
+  const FOTO = SALVATI.media["shop.coloriFoto"], VIDEO = SALVATI.media["shop.coloriVideo"];
+  const sEscFoto = sezione(await html(alfa, { escludi: [FOTO] }), T.colore);
+  const spanFoto = sEscFoto.match(/<span\b[^>]*>(?=<img\b[^>]*colori-foto)/)?.[0];
+  c("`escludi` una foto: la foto è nascosta sotto i 1024 px (max-lg:hidden) ma c'è; il video no", [true, true, false], [/max-lg:hidden/.test(spanFoto ?? ""), sEscFoto.includes(FOTO), /<div\b[^>]*max-lg:hidden[^>]*>\s*<div\b[^>]*relative/.test(sEscFoto)]);
+  c("`escludi` il video: il bottone c'è dentro un contenitore nascosto sotto i 1024 px, la foto no", [true, false], [/<div\b[^>]*max-lg:hidden[^>]*><div\b/.test(sezione(await html(alfa, { escludi: [VIDEO] }), T.colore)), /max-lg:hidden/.test(sezione(await html(alfa, { escludi: [VIDEO] }), T.colore).match(/<span\b[^>]*>(?=<img\b[^>]*colori-foto)/)?.[0] ?? "")]);
+  const sEscTutto = sezione(await html(alfa, { escludi: [FOTO, VIDEO] }), T.colore);
+  c("`escludi` tutto: il testo resta, la colonna dei media è nascosta sotto i 1024 px e le due colonne partono solo da lì (lg:@2xl), mai una metà vuota", [true, true, true, false], [leggibile(sEscTutto).includes(TXT.fotoVideo), /<div\b[^>]*flex flex-col[^>]*max-lg:hidden|<div\b[^>]*max-lg:hidden[^>]*flex flex-col/.test(sEscTutto), /lg:@2xl:grid-cols-2/.test(sEscTutto), /(?<!lg:)@2xl:grid-cols-2/.test(sEscTutto)]);
+  c("senza `escludi` niente è nascosto", false, /max-lg:hidden/.test(sColore));
 
   // ── solo patch ──
   const cura = per("balsamo-prova");
@@ -160,6 +195,38 @@ export async function prove(mod, { c, gruppo, radice }) {
   const sNiente = sezione(await html(senzaSua, { contenuto: VUOTO }), T.confezione);
   c("confezione: né la sua foto né `shop.pacco` = nessuna <img>, resta l'elenco", [0, 2], [conta(sNiente, /<img\b/g), conta(sNiente, /<li\b/g)]);
   const hKit = await html(kit);
+  // ── E18 C-27: il titolo lo decide il TIPO (cura «Cosa c'è dentro», patch «Nella confezione», kit «Cosa contiene»); prima: «Cosa contiene» il kit, «Nella confezione» tutto il resto ──
+  const hCura = await html(cura);
+  c("titolo per tipo: la cura «Cosa c'è dentro», la patch «Nella confezione», il kit «Cosa contiene» (mai due titoli insieme)", [[T.dentro], [T.confezione], [T.cosa]], [titoli(hCura).filter((t) => [T.dentro, T.confezione, T.cosa].includes(t)), titoli(hAlfa).filter((t) => [T.dentro, T.confezione, T.cosa].includes(t)), titoli(hKit).filter((t) => [T.dentro, T.confezione, T.cosa].includes(t))]);
+  c("il titolo non dipende dal blocco: anche con `titolo: \"confezione\"` sulla cura vale «Cosa c'è dentro»", true, hTesto(await html(cura, { blocchi: blocchiDi(cura).map((b) => (b.id === "confezione" ? { ...b, titolo: "confezione" } : b)) }), T.dentro));
+  // ── E18 C-23: riga che si apre (56 px, titolo 18/600, freccia 20 px in 200 ms), chiusa a server (sul telefono), il contenuto resta nel DOM ──
+  const rConf = riga(sConf);
+  c("confezione: una riga che si apre, chiusa; bottone nell'h2, contenuto collegato e `hidden` ma nel DOM (le voci ci sono)", ["button", "false", true, true, true], [attr(rConf.bottone, "type"), rConf.aperta, /<h2\b[^>]*><button\b/.test(sConf), /\bhidden\b/.test(rConf.contenuto ?? ""), alfa.confezione.every((v) => sConf.includes(`>${v}</li>`))]);
+  c("riga: altezza 56 (min-h-14), titolo 18/600 (text-lg font-semibold), freccia 20 px (h-5 w-5) che gira in 200 ms e si ferma con il movimento ridotto", [true, true, true, true], [/<button\b[^>]*\bmin-h-14\b/.test(sConf), /\btext-lg\b[^"]*\bfont-semibold\b|\bfont-semibold\b[^"]*\btext-lg\b/.test(sConf), /<svg\b(?=[^>]*aria-hidden="true")(?=[^>]*\bh-5\b)(?=[^>]*\bw-5\b)/.test(sConf), /duration-200/.test(sConf) && /motion-reduce:transition-none/.test(sConf)]);
+  c("riga: filo sottile sopra e sotto (border-t sulla riga, border-b sul gruppo)", true, /border-b border-\[#0A1430\]\/15/.test(sConf) && /border-t border-\[#0A1430\]\/15/.test(sConf));
+  const sTec0 = sezione(hAlfa, T.tecnica);
+  const rTec = riga(sTec0);
+  c("scheda tecnica: una riga che si apre, chiusa (sul telefono e sul computer), la tabella resta nel DOM", ["false", true, 1], [rTec.aperta, /\bhidden\b/.test(rTec.contenuto ?? ""), conta(sTec0, /<table\b/g)]);
+  c("«Come si usa» e «Avvertenze» sono sempre aperte: nessun bottone che le chiude", [0, 0], [conta(sezione(hAlfa, T.uso), /aria-expanded/g), conta(sezione(hAlfa, T.avv), /aria-expanded/g)]);
+  c("solo il contenuto si apre da sé sul computer (una sola `matchMedia` a 1024 px nel sorgente, passata alla riga come `aperta`), la scheda tecnica no", [1, 1, 1], [conta(sorgente, /matchMedia\("\(min-width: 1024px\)"\)/g), conta(sorgente, /aperta=\{computer\}/g), conta(sorgente, /<RigaAccordion\b/g) - 1]);
+  // ── E18 C-22: il pannello della confezione è `--light-panel` senza la griglia di `.bg-light-panel`; senza foto non c'è pannello ──
+  c("confezione con foto: pannello `bg-[var(--light-panel)]` (la tinta della foto), MAI `bg-light-panel` (disegna una griglia di linee), angoli 14, padding 20 / 32", [true, false, true, true], [/bg-\[var\(--light-panel\)\]/.test(sConf), /bg-light-panel/.test(sConf), /rounded-\[14px\]/.test(sConf), /\bp-5\b[^"]*\bsm:p-8\b/.test(sConf)]);
+  c("confezione senza foto: solo l'elenco a tutta larghezza, nessun pannello", [false, false], [/light-panel/.test(sNiente), /rounded-\[14px\]/.test(sNiente)]);
+  // ── E18 C-27: per la cura «Ingredienti» sta fra le righe del «Cosa c'è dentro» e non si ripete nella scheda tecnica ──
+  const conIngredienti = (p) => { const x = copia(p); x.caratteristiche = [...x.caratteristiche, { etichetta: "Ingredienti", valore: "Acqua, glicerina" }]; return x; };
+  const curaIng = conIngredienti(cura);
+  const hCuraIng = await html(curaIng);
+  c("cura: «Ingredienti: …» è una riga del «Cosa c'è dentro», dopo le righe della confezione, e nella scheda tecnica non c'è più (una volta sola in tutta la pagina)", [true, false, 1, true], [sezione(hCuraIng, T.dentro).includes(">Ingredienti: Acqua, glicerina</li>"), /<th\b[^>]*>Ingredienti</.test(sezione(hCuraIng, T.tecnica)), conta(hCuraIng, /Acqua, glicerina/g), sezione(hCuraIng, T.dentro).lastIndexOf("<li") > sezione(hCuraIng, T.dentro).indexOf(`>${cura.confezione[0]}</li>`)]);
+  c("cura: la scheda tecnica tiene le altre righe", cura.caratteristiche.length, conta(sezione(hCuraIng, T.tecnica), /<tr\b/g));
+  const patchIng = conIngredienti(alfa);
+  const hPatchIng = await html(patchIng);
+  c("patch con una riga «Ingredienti»: resta nella scheda tecnica (la regola è della cura), non entra nella confezione", [1, false], [conta(sezione(hPatchIng, T.tecnica), /<th\b[^>]*>Ingredienti</g), /Ingredienti/.test(sezione(hPatchIng, T.confezione))]);
+  const curaSenzaConf = conIngredienti(cura);
+  curaSenzaConf.confezione = [];
+  const hSenzaConf = await html(curaSenzaConf);
+  // prima → dopo (E18 T7, C-27): `bloccheScheda` ora emette il blocco `confezione` (voci vuote) per la cura con la sola riga «Ingredienti»: «Cosa c'è dentro» c'è e la riga sta lì, una volta sola
+  c("cura con «Ingredienti» ma senza righe di confezione: il blocco c'è (voci vuote), quindi «Cosa c'è dentro» con la riga, e la riga non si ripete nella scheda tecnica (una volta)", [true, 1], [hTesto(hSenzaConf, T.dentro), conta(hSenzaConf, /Acqua, glicerina/g)]);
+  c("«Ingredienti» di una riga da confermare o vuota non entra nel «Cosa c'è dentro»", false, /Ingredienti:/.test(await html(cura, { blocchi: blocchiDi(cura).map((b) => (b.id === "schedaTecnica" ? { ...b, righe: [...b.righe, { etichetta: "Ingredienti", valore: "Da confermare" }] } : b)) })));
   c("kit: «Cosa contiene» al posto di «Nella confezione», sempre un elenco di testo", [true, false, true, 2], [hTesto(hKit, T.cosa), hTesto(hKit, T.confezione), kit.confezione.every((v) => sezione(hKit, T.cosa).includes(`>${v}</li>`)), conta(sezione(hKit, T.cosa), /<li\b/g)]);
   const vuotaConf = copia(alfa);
   vuotaConf.confezione = [];
@@ -227,16 +294,48 @@ export async function prove(mod, { c, gruppo, radice }) {
   // ════ 8 · SENZA FOTO, SENZA CONTENUTO ═════════════════════════════════════
   const nuda = per("patch-prova-alfa", CATALOGO_SENZA_FOTO);
   const hNuda = await html(nuda, { contenuto: VUOTO });
-  c("tutto vuoto (nessuna foto del prodotto, nessuno slot): nessuna <img>, nessun bottone, nessun riquadro di fondo azzurro, i testi ci sono tutti", [0, 0, false, true], [conta(hNuda, /<img\b/g), conta(hNuda, /<button\b/g), /brand-velo-10/.test(hNuda), [T.colore, T.confezione, T.uso, T.tecnica, T.avv].every((t) => hTesto(hNuda, t))]);
-  c("senza `testi`/`media` (props mancanti) il componente non lancia e tiene i testi", true, hTesto(await html(alfa, { contenuto: { testi: undefined, media: undefined } }), T.colore));
+  // prima → dopo, perché: «nessun bottone» → «solo i bottoni delle righe che si aprono» (C-23); il colore non c'è senza foto né video (C-26)
+  c("tutto vuoto (nessuna foto del prodotto, nessuno slot): nessuna <img>, solo i bottoni delle righe che si aprono, nessun riquadro di fondo azzurro, i testi ci sono tutti tranne il colore", [0, 2, false, true, false], [conta(hNuda, /<img\b/g), conta(hNuda, /<button\b(?![^>]*aria-expanded)/g) + conta(hNuda, /aria-expanded/g), /brand-velo-10/.test(hNuda), [T.confezione, T.uso, T.tecnica, T.avv].every((t) => hTesto(hNuda, t)), hTesto(hNuda, T.colore)]);
+  c("senza `testi`/`media` (props mancanti) il componente non lancia e tiene i testi (il colore no: non ha media)", [true, false], [hTesto(await html(alfa, { contenuto: { testi: undefined, media: undefined } }), T.uso), hTesto(await html(alfa, { contenuto: { testi: undefined, media: undefined } }), T.colore)]);
 
   // ════ 9 · FORMA, ACCESSIBILITÀ, MOVIMENTO ═════════════════════════════════
-  c("nessun fondo di sezione nuovo fuori dalla scala del documento: colore e confezione su `bg-light-panel`, il resto su fondo pagina", [true, true, false, false], [/bg-light-panel/.test(sColore), /bg-light-panel/.test(sConf), /bg-light-panel/.test(sUso), /bg-light-panel/.test(sTec)]);
+  // prima → dopo, perché: `bg-light-panel` (con la griglia di linee) → `bg-[var(--light-panel)]`, la stessa tinta della foto isolata, senza griglia (promemoria del revisore su T2)
+  c("fondi: colore e confezione (con foto) su `bg-[var(--light-panel)]`, il resto su fondo pagina; mai `bg-light-panel` (griglia) nel sorgente", [true, true, false, false, false], [/bg-\[var\(--light-panel\)\]/.test(sColore), /bg-\[var\(--light-panel\)\]/.test(sConf), /light-panel/.test(sUso), /light-panel/.test(sezione(hAlfa, T.tecnica)), /bg-light-panel/.test(sorgente.replace(/\/\*[\s\S]*?\*\//g, ""))]);
   c("nessun contenitore dentro un contenitore: il pannello del colore non contiene altri riquadri con bordo", false, /<section\b[\s\S]*?<(div|figure)\b[^>]*border-ink\/10[\s\S]*?<\/section>/.test(sColore));
-  c("nessun movimento scritto qui (animate, transition, hover:translate): le animazioni sono di `styles.css`", false, /animate-|transition|hover:-?translate|motion-/.test(sorgente.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "")));
+  // prima → dopo, perché: nessun movimento scritto qui → ancora nessuno qui: la freccia che gira in 200 ms (C-23) sta in `RigaAccordion`, riusata da `SezioniScheda2`
+  const senzaCommenti = sorgente.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
+  c("movimento: niente scritto qui (animate, transition, translate); le righe che si aprono sono `RigaAccordion` di `SezioniScheda2` (200 ms, ferma con il movimento ridotto)", [false, true], [/animate-|transition|hover:-?translate/.test(senzaCommenti), /import \{ RigaAccordion \} from "@\/components\/shop\/scheda\/SezioniScheda2"/.test(sorgente)]);
   c("il sorgente non contiene «da confermare» né segnaposto aperti, nemmeno nei commenti, né l'indirizzo dello studio", false, /da confermare|\{\{|Scipioni/i.test(sorgente));
   c("il sorgente usa `FotoShop` per ogni foto (nessun <img> scritto a mano) e importa i testi solo da `testi-shop`", [false, true, true], [/<img\b/.test(sorgente.replace(/\/\*[\s\S]*?\*\//g, "")), /from "@\/components\/shop\/FotoShop"/.test(sorgente), /from "@\/landing\/testi-shop"/.test(sorgente)]);
   c("lo importa solo `PaginaScheda` (T97b), nessuna route lo nomina direttamente", ["/src/components/shop/pagine/PaginaScheda.tsx"], await montato(radice));
+
+  // ════ 10 · «TI SERVE ANCHE» DELLA SCHEDA: `CorrelatoScheda` (E18 C-22, C-30) ═════════════════
+  //  `TiServeAnche` non si tocca (lo usa anche il carrello): qui una card nuova, solo per la scheda.
+  const fileCorr = join(radice, "src/components/shop/scheda/CorrelatoScheda.tsx");
+  const sorgCorr = readFileSync(fileCorr, "utf8");
+  const registro = () => { const aggiunte = []; return { aggiunte, carrello: carrelloFinto([], { add: (...a) => aggiunte.push(a) }) }; };
+  const corr = async (props, extra = {}) => rendiComponente(radice, fileCorr, "CorrelatoScheda", props, { carrello: registro().carrello, ...extra });
+  const VC = mod["shop/cms/vetrina-card"];
+  const blocco = KS.bloccheScheda(alfa, { tariffa: TARIFFA_OK }).find((b) => b.id === "tiServeAnche");
+  const { html: hCorr } = await corr({ correlato: blocco.correlato });
+  const tCorr = leggibile(hCorr);
+  c("correlato: un titolo «Ti serve anche» (h2), UNA card con la foto (72 px), il nome-link, il prezzo", [["Ti serve anche"], 1, 1, true, true], [titoli(hCorr), conta(hCorr, /<img\b/g), conta(hCorr, /<a\b/g), /w-\[72px\]/.test(hCorr), tCorr.includes(blocco.correlato.nome) && tCorr.includes("14,90 €")]);
+  const imgCorr = hCorr.match(/<img\b[^>]*>/)?.[0];
+  c("correlato: la foto è decorativa (alt vuoto: il nome è lì accanto), `isolata` (fusione `multiply`) e dell'uso `correlato` (72 px)", ["", true, "72px"], [attr(imgCorr, "alt"), /mix-blend-multiply/.test(imgCorr ?? ""), attr(imgCorr, "sizes")]);
+  c("correlato: la card è bianca con bordo e angoli 14; senza ombra, stelle, parole vietate", [true, [], false], [/rounded-\[14px\][^"]*border|border[^"]*rounded-\[14px\]/.test(hCorr) && /bg-white/.test(hCorr), trovaParoleVietate(hCorr), /shadow|stell|★/i.test(hCorr)]);
+  c("correlato senza SKU «si compra con un clic»: «Scegli» (mai uno SKU inventato), nessun bottone", [true, 0], [/>Scegli</.test(hCorr), conta(hCorr, /<button\b/g)]);
+  const cardCorr = VC.cardDaPubblico(per("balsamo-prova"));
+  const sku = cardCorr.skuVarianti[0];
+  const aggiungibile = { slug: cardCorr.slug, nome: cardCorr.nome, prezzoDaCent: cardCorr.prezzoCent, foto: per("balsamo-prova").media[0].src, sku, prezziDiversi: false, aggiungibile: true };
+  const rc = registro();
+  const { html: hCorr2, pagina: pCorr2 } = await corr({ correlato: aggiungibile }, { carrello: rc.carrello });
+  const bottone = hCorr2.match(/<button\b[^>]*>/)?.[0];
+  c("correlato che si compra con un clic: «Aggiungi» di contorno da 44 px, con il nome «Aggiungi {nome} al carrello» (aria-label)", [1, true, true, `Aggiungi ${aggiungibile.nome} al carrello`, true], [conta(hCorr2, /<button\b/g), /\bmin-h-11\b/.test(bottone ?? "") && /\bborder-2\b/.test(bottone ?? ""), /\bbg-white\b/.test(bottone ?? "") && !/\bbg-\[#0A1430\]/.test(bottone ?? ""), attr(bottone, "aria-label"), />Aggiungi</.test(hCorr2)]);
+  c("correlato: il clic mette lo SKU nel carrello (una volta) e dice «AddToCart» una volta, con lo stesso SKU; prima del clic nessun evento", [0, 1, sku, 1, "AddToCart", [sku]], [pCorr2.eventi.length, (gestore(pCorr2, "button", "Aggiungi")(), rc.aggiunte.length), rc.aggiunte[0]?.[3]?.sku, pCorr2.eventi.length, pCorr2.eventi[0]?.[0], pCorr2.eventi[0]?.[1]?.contentIds]);
+  c("correlato: lo stato «Aggiunto» e il timer sono quelli di oggi (`statoAggiunta`, `DURATA_AGGIUNTO_MS`), l'evento è `AddToCart` e nessun altro", [true, true, 1, 0], [/statoAggiunta\(/.test(sorgCorr) && /DURATA_AGGIUNTO_MS/.test(sorgCorr), /TESTI_SHOP\.scheda\.aggiunto/.test(sorgCorr), conta(sorgCorr, /emettiEvento\(/g), conta(sorgCorr, /emettiSoloContatore|traccia\(/g)]);
+  const dermCorr = { slug: INVISIBLE_DERM.slug, nome: INVISIBLE_DERM.nome, prezzoDaCent: 12300, foto: null };
+  c("correlato non disegna: Invisible Derm (anche con un prezzo), correlato senza prezzo, assente", ["", "", "", ""], [(await corr({ correlato: dermCorr })).html, (await corr({ correlato: { ...aggiungibile, prezzoDaCent: null } })).html, (await corr({ correlato: null })).html, (await corr({ correlato: undefined })).html]);
+  c("correlato: il sorgente non usa `TiServeAnche` (è del carrello) e non scrive testi a mano", [false, true], [/TiServeAnche/.test(sorgCorr.replace(/\/\*[\s\S]*?\*\//g, "")), /TESTI_SHOP\.schedaNuova\.correlatoAria/.test(sorgCorr)]);
 }
 
 /** I file di `src/routes` e `src/components` che importano `SezioniScheda1` (riga `from …/SezioniScheda1`: una citazione in un commento non conta) (salvo il file stesso). */

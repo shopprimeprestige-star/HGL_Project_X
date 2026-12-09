@@ -68,7 +68,7 @@ function ambiente({ alto = 800, blocchi = [], banner = null, radice = true, osse
 }
 
 /** `rendiComponente` non definisce `import.meta.env` (serve al vero `FotoShop`, già provato da `foto-shop.mjs`): qui un finto con lo stesso contratto (classi del riquadro, alt, uso). */
-const FOTO_FINTA = { "@/components/shop/FotoShop": `import React from "react"; export const FotoShop = ({ foto, alt, uso, className }) => foto ? React.createElement("span", { className, "data-uso": uso }, React.createElement("img", { src: foto.w480, alt, width: 96, height: 96 })) : null;` };
+const FOTO_FINTA = { "@/components/shop/FotoShop": `import React from "react"; export const FotoShop = ({ foto, alt, uso, className, trattamento }) => foto ? React.createElement("span", { className, "data-uso": uso, "data-trattamento": trattamento }, React.createElement("img", { src: foto.w480, alt, width: 96, height: 96 })) : null;` };
 const SENZA_TAG = (h) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 const FOTO = { w480: "https://m.prova.test/p-480.jpg", w960: "https://m.prova.test/p-960.jpg", w1600: "https://m.prova.test/p-1600.jpg" };
 const EURO = (cent) => `${(cent / 100).toFixed(2).replace(".", ",")} €`;
@@ -103,6 +103,51 @@ export async function prove(mod, { c, gruppo, radice }) {
   c("un valore sconosciuto dell'attributo non nasconde niente", false, copre([{ tipo: "altro", top: 100, bottom: 400, width: 100, height: 300 }, { tipo: undefined, top: 100, bottom: 400, width: 100, height: 300 }]));
   c("basta UN blocco a schermo tra molti", true, copre([V(-900, -500), V(1200, 1500), V(300, 400)]));
   c("la funzione non cambia l'elenco ricevuto", true, (() => { const bl = [V(200, 500)]; const copia = JSON.stringify(bl); copre(bl); return JSON.stringify(bl) === copia; })());
+
+  // ── E18 T5 · «vista» (carrello) resta IDENTICO a oggi; «dentro» (scheda) segue il bottone ──
+  // La funzione di oggi, scritta dal codice di partenza (cce790de): il ramo «vista» deve darle sempre la stessa risposta, qualunque sia il margine alto.
+  const OGGI = (bl, alto) => bl.some((b) => !(b.width === 0 && b.height === 0) && b.tipo === "vista" && b.bottom > 0 && b.top < alto);
+  const D = (top, bottom, extra = {}) => ({ tipo: "dentro", top, bottom, width: 100, height: bottom - top, ...extra });
+  {
+    // tabella fissa delle uscite di «vista» (stessi input, stessi esiti prima e dopo), con il margine non detto, 0 e 56
+    const TABELLA = [
+      [[], 800, false], [[V(200, 500)], 800, true], [[V(-300, 0)], 800, false], [[V(-300, 1)], 800, true], [[V(800, 1000)], 800, false], [[V(799, 1000)], 800, true],
+      [[V(-500, 1500)], 800, true], [[V(550, 850)], 544, false], [[V(400, 700)], 544, true], [[V(543, 850)], 544, true],
+      [[V(30, 90)], 800, true], [[V(-20, 40)], 800, true], [[V(700, 790)], 688, false], [[V(600, 700)], 688, true],
+      [[V(200, 500, { width: 0, height: 0 })], 800, false], [[V(200, 500, { width: 0 })], 800, true],
+      [[{ tipo: "fondo", top: 300, bottom: 700, width: 100, height: 400 }], 800, false], [[{ tipo: undefined, top: 300, bottom: 700, width: 100, height: 400 }], 800, false],
+      [[V(-900, -500), V(1200, 1500), V(300, 400)], 800, true], [[V(-900, -500), V(1200, 1500)], 800, false],
+    ];
+    c("«vista»: la tabella delle uscite di oggi non cambia, senza margine alto", TABELLA.map((r) => r[2]), TABELLA.map(([bl, alto]) => B.bloccoCopre(bl, alto)));
+    c("«vista»: …né con il margine alto a 0 detto per esteso, né con 56 (il margine non la riguarda)", [TABELLA.map((r) => r[2]), TABELLA.map((r) => r[2])], [TABELLA.map(([bl, alto]) => B.bloccoCopre(bl, alto, 0)), TABELLA.map(([bl, alto]) => B.bloccoCopre(bl, alto, 56))]);
+    // e su una griglia fitta di blocchi, di altezze dello schermo e di margini: stessa risposta della funzione di oggi, riga per riga
+    const diversi = [];
+    for (const top of [-600, -100, -1, 0, 1, 40, 55, 56, 57, 300, 543, 544, 687, 688, 689, 799, 800, 900])
+      for (const lungo of [0, 1, 30, 48, 56, 300, 1000])
+        for (const alto of [0, 300, 544, 688, 800, 844])
+          for (const margine of [undefined, 0, 56, 1000]) {
+            const bl = [V(top, top + lungo)];
+            if (B.bloccoCopre(bl, alto, margine) !== OGGI(bl, alto)) diversi.push([top, lungo, alto, margine]);
+          }
+    c("«vista»: su una griglia di 3000+ casi (posizione, altezza del blocco, altezza utile, margine) ogni esito = quello di oggi", [], diversi);
+  }
+  c("ATTRIBUTO_BOTTONE è quello di T1 (`data-barra-nascondi=\"dentro\"`), importato, non riscritto", [{ "data-barra-nascondi": "dentro" }, true, false], [(await carica(radice, "src/components/shop/guscio/attributo-barra.ts")).ATTRIBUTO_BOTTONE, /import\s*\{[^}]*ATTRIBUTO_BOTTONE[^}]*\}\s*from\s*"@\/components\/shop\/guscio\/attributo-barra"/.test(readFileSync(join(radice, FILE), "utf8")), /["']dentro["']/.test(readFileSync(join(radice, FILE), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1"))]);
+  {
+    // «dentro» = il bottone INTERAMENTE nell'area utile (schermo meno banner, e meno l'intestazione `margineAlto`): solo allora la barra si nasconde
+    const dentro = (bl, alto = 844, m = 56) => B.bloccoCopre(bl, alto, m);
+    c("«dentro»: bottone interamente nell'area utile → la barra si nasconde", true, dentro([D(400, 456)]));
+    c("«dentro»: bottone tagliato in alto dall'intestazione (top 40 con margine 56) → la barra c'è", [false, false], [dentro([D(40, 96)]), dentro([D(-20, 36)])]);
+    c("«dentro»: bottone che tocca l'intestazione (top = 56) è dentro; 1 px sotto l'intestazione dice «tagliato»", [true, false], [dentro([D(56, 112)]), dentro([D(55, 111)])]);
+    c("«dentro»: bottone tagliato in basso dal bordo dello schermo → la barra c'è", [false, false], [dentro([D(800, 856)]), dentro([D(789, 845)])]);
+    c("«dentro»: bottone che arriva fino al bordo dell'area utile (bottom = altezza) è dentro; 1 px oltre no", [true, false], [dentro([D(788, 844)]), dentro([D(789, 845)])]);
+    c("«dentro»: con il banner l'area utile è più bassa: bottone 635-690 senza banner dentro, con banner da 156 (utile 688) tagliato → la barra c'è", [true, false], [dentro([D(635, 690)], 844), dentro([D(635, 690)], 844 - 156)]);
+    c("«dentro»: con il banner, bottone tutto dietro di lui → la barra c'è (era «nessuna barra» solo con il blocco intero)", false, dentro([D(700, 756)], 844 - 156));
+    c("«dentro»: a metà (una parte a schermo) NON basta, a differenza di «vista»: stessa posizione, due risposte", [false, true], [dentro([D(40, 96)]), copre([V(40, 96)])]);
+    c("«dentro»: bottone senza dimensioni (display:none) non conta → la barra c'è", false, dentro([D(400, 456, { width: 0, height: 0 })]));
+    c("«dentro»: senza margine alto detto vale 0 (la funzione non lo inventa)", [true, false], [B.bloccoCopre([D(10, 66)], 844), B.bloccoCopre([D(10, 66)], 844, 56)]);
+    c("misto: un blocco «vista» a schermo nasconde anche se il «dentro» è tagliato (due regole indipendenti, basta una)", [true, false], [dentro([D(40, 96), V(300, 400)]), dentro([D(40, 96), V(-300, -10)])]);
+    c("«dentro» e un valore sconosciuto: il sconosciuto è ignorato", false, dentro([{ tipo: "boh", top: 400, bottom: 456, width: 100, height: 56 }, D(40, 96)]));
+  }
 
   // ── l'altezza del banner ──
   const R = (top, height = 100) => ({ top, height, bottom: top + height, width: 390 });
@@ -157,6 +202,17 @@ export async function prove(mod, { c, gruppo, radice }) {
     c("il banner cambia altezza: si rilegge", [true, false, true], letture);
     a.stato.banner = null; a.stato.mutazioni[0].f(); a.fotogramma();
     c("il banner se ne va: il blocco è di nuovo a schermo (nascosta, come senza banner)", [true, false, true, true], letture);
+  }
+
+  // ── il collegamento passa il margine alto (scheda: 56) ai «dentro»; senza, vale 0 e nulla cambia ──
+  {
+    const letture = [];
+    const a = ambiente({ alto: 844, blocchi: [{ tipo: "dentro", top: 40, bottom: 96 }] });
+    B.collegaBlocchi(a.win, a.doc, (x) => letture.push(x), 56);
+    const b = ambiente({ alto: 844, blocchi: [{ tipo: "dentro", top: 40, bottom: 96 }] });
+    const senza = [];
+    B.collegaBlocchi(b.win, b.doc, (x) => senza.push(x));
+    c("collegaBlocchi: bottone «dentro» a 40-96: con margine 56 è tagliato dall'intestazione (la barra c'è); senza margine è dentro (nascosta)", [[false], [true]], [letture, senza]);
   }
 
   // ── il collegamento al banner (documento finto) ──
@@ -240,6 +296,8 @@ export async function prove(mod, { c, gruppo, radice }) {
   c("barra d'acquisto: il bottone è pieno «notte» 48 px, e di tipo button", [true, true, true], [/<button[^>]*type="button"/.test(h), /bg-\[#0A1430\]/.test(h) && /hover:bg-\[#1B2A4E\]/.test(h) && /text-white/.test(h), /\bh-12\b/.test(h)]);
   c("barra d'acquisto: anello di fuoco di T74 (azzurro, perché la barra è chiara)", true, /shop-anello(\s|")/.test(h));
   c("barra d'acquisto: il nome si taglia a una riga", true, /<p[^>]*\btruncate\b[^>]*>Patch Prova Alfa/.test(h));
+  c("barra d'acquisto: la miniatura è l'uso `miniaturaBarra` (48, palco 4 %), foto isolata sulla tinta come la galleria", [true, true], [/data-uso="miniaturaBarra"/.test(h), /data-trattamento="isolata"/.test(h)]);
+  c("barra d'acquisto: nome 14/20 e prezzo 16/22 peso 600, i numeri in colonna", [true, true], [/<p[^>]*\btext-sm\b[^>]*\bleading-5\b[^>]*>Patch Prova Alfa/.test(h) || /<p[^>]*\bleading-5\b[^>]*\btext-sm\b[^>]*>Patch Prova Alfa/.test(h), /<p[^>]*\btext-base\b[^>]*\bleading-\[22px\][^>]*\bfont-semibold\b[^>]*\btabular-nums\b|<p[^>]*(?=[^>]*\btext-base\b)(?=[^>]*\bleading-\[22px\])(?=[^>]*\bfont-semibold\b)(?=[^>]*\btabular-nums\b)[^>]*>289,00/.test(h)]);
   c("barra d'acquisto: miniatura 48 px, decorativa (alt vuoto, il nome è accanto), nascosta sotto 360 px", [true, true, true], [/<img[^>]*alt=""/.test(h), /\bh-12\b[^"]*\bw-12\b|\bw-12\b[^"]*\bh-12\b/.test(h), /max-\[359\.98px\]:hidden/.test(h)]);
   c("barra d'acquisto: «Aggiungi» chiama quello che dà il genitore (lo stesso gesto del bottone nel blocco)", 1, await (async () => {
     let n = 0;
@@ -255,8 +313,28 @@ export async function prove(mod, { c, gruppo, radice }) {
   const esa = (await acq({ esaurito: true })).html;
   c("esaurito: il bottone è disabilitato e dice «Esaurito» (bordo e testo attenuati, mai grigio pieno)", [true, true, true], [/<button[^>]*\sdisabled(=""|\s|>)/.test(esa), SENZA_TAG(esa).endsWith(S.scheda.esaurito), /disabled:border-ink\/30/.test(esa) && /disabled:text-ink-muted/.test(esa)]);
   c("esaurito: la parola è quella della scheda in testi-shop.ts", true, SENZA_TAG(esa).includes(S.scheda.esaurito));
+  // E18 T5 · «Aggiunto»: dopo l'aggiunta la barra ENTRA SEMPRE e prende il passo «Vai al carrello» (pieno, un collegamento), niente più «Aggiunto» con la spunta
   const agg = (await acq({ aggiunto: true })).html;
-  c("«Aggiunto» (2 s dopo il tocco): parola da testi-shop.ts, con la spunta, annunciata", [true, true, true], [SENZA_TAG(agg).endsWith(S.scheda.aggiunto), /<svg/.test(agg), /aria-live="polite"/.test(agg)]);
+  const barraAgg = classe(agg, "data-barra-fissa");
+  c("dopo l'aggiunta: il bottone è «Vai al carrello» (testi-shop.ts), un collegamento al carrello, pieno notte 48 px", [true, true, true, false], [
+    SENZA_TAG(agg).endsWith(S.scheda.vaiAlCarrello), /<a[^>]*href="\/shop\/carrello"/.test(agg), /<a[^>]*bg-\[#0A1430\]/.test(agg) && /<a[^>]*\bh-12\b/.test(agg), /<button/.test(agg),
+  ]);
+  c("dopo l'aggiunta: la barra è visibile (entra sempre, anche se il bottone in pagina è ancora a schermo), non inert, non nascosta", [false, false, true, false], [/\sinert/.test(barraAgg), /data-nascosta/.test(barraAgg), /translate-y-0/.test(barraAgg), /\binvisible\b/.test(barraAgg)]);
+  c("dopo l'aggiunta: un solo pieno (un solo bottone/collegamento notte) e niente «Aggiungi al carrello» né «Aggiunto» nella barra", [1, false, false], [(agg.match(/bg-\[#0A1430\]/g) ?? []).length, SENZA_TAG(agg).includes(S.scheda.aggiungi), SENZA_TAG(agg).includes(S.scheda.aggiunto)]);
+  c("dopo l'aggiunta il prezzo e il nome restano, e il collegamento ha l'anello di fuoco", [true, true], [SENZA_TAG(agg).includes("Patch Prova Alfa 289,00 €"), /<a[^>]*shop-anello/.test(agg)]);
+  c("esaurito vince sull'aggiunta (mai «Vai al carrello» su un esaurito)", [true, false], [/<button[^>]*\sdisabled/.test((await acq({ esaurito: true, aggiunto: true })).html), (await acq({ esaurito: true, aggiunto: true })).html.includes(S.scheda.vaiAlCarrello)]);
+  // E18 T5 · anteprima: la barra c'è, SPENTA (aria-disabled, nessun gestore), il titolare giudica anche lei (C-19, N-3)
+  {
+    let n = 0;
+    const { html: sp, pagina: pSp } = await acq({ spenta: true, onAggiungi: () => { n++; } });
+    const bott = (sp.match(/<button[^>]*>/) ?? [""])[0];
+    c("barra spenta (anteprima): «Aggiungi al carrello» con aria-disabled=\"true\", senza `disabled` (si legge e si raggiunge col fuoco), di tipo button", [true, false, true, true], [/aria-disabled="true"/.test(bott), /\sdisabled(=""|\s|>)/.test(bott), /type="button"/.test(bott), SENZA_TAG(sp).endsWith(S.scheda.aggiungi)]);
+    const gest = (() => { try { return gestore(pSp, "button", S.scheda.aggiungi); } catch { return undefined; } })();
+    c("barra spenta: nessun gestore di clic, il tocco non chiama niente (nessun AddToCart possibile)", [undefined, 0], [gest, n]);
+    c("barra spenta: spenta anche a vedersi (bordo e testo attenuati, fondo bianco, nemmeno al passaggio del puntatore)", [true, true, true], [/aria-disabled:border-ink\/30/.test(bott), /aria-disabled:bg-white/.test(bott) && /aria-disabled:text-ink-muted/.test(bott), /aria-disabled:hover:bg-white/.test(bott)]);
+    c("barra spenta: non è il bottone «dopo l'aggiunta»: con `spenta` e `aggiunto` insieme resta spenta (nessun «Vai al carrello»)", [false, true], [(await acq({ spenta: true, aggiunto: true })).html.includes(S.scheda.vaiAlCarrello), /aria-disabled="true"/.test((await acq({ spenta: true, aggiunto: true })).html)]);
+    c("barra attiva (non spenta): nessun aria-disabled=\"true\"", false, /aria-disabled="true"/.test(h));
+  }
   c("senza `aggiunto` e senza `esaurito` il bottone dice «Aggiungi al carrello» ed è attivo", [true, false], [SENZA_TAG(h).endsWith(S.scheda.aggiungi), /<button[^>]*\sdisabled(=""|\s|>)/.test(h)]);
   const senzaFoto = (await acq({ foto: null })).html;
   c("senza foto: nessuna miniatura e nessun riquadro vuoto", [false, `Patch Prova Alfa 289,00 € ${S.scheda.aggiungi}`], [/<img|<span[^>]*aspect-ratio/.test(senzaFoto), SENZA_TAG(senzaFoto.replace(/aria-label="[^"]*"/g, ""))]);
@@ -296,5 +374,6 @@ export async function prove(mod, { c, gruppo, radice }) {
   c("prezzi solo da vetrina-carrello: nessun accesso alla memoria del browser, nessuna riga del carrello, nessun `useCart`", [false, false, false, false], [/localStorage|sessionStorage/.test(codice), /useCart|CartContext/.test(codice), /\.snap\b|prezzoCent/.test(codice), /fetch\(|supabase/i.test(codice)]);
   c("importa `testoPrezzo` e `barraCarrello` da vetrina-carrello e `spazioRiservato` da vetrina-barre", [true, true, true], [/testoPrezzo/.test(codice) && /vetrina-carrello/.test(codice), /barraCarrello/.test(codice), /spazioRiservato/.test(codice) && /vetrina-barre/.test(codice)]);
   c("non importa la barra della consulenza (V1-T8: la monta solo il guscio), né colori del blu o del rosso", [false, false, false], [/BarraConsulenza/.test(codice.replace(/\bBarra(Acquisto|Carrello)\b/g, "")), /brand-scuro|bg-brand|text-brand/.test(codice), /FF3B3B|destructive/i.test(codice)]);
+  c("il margine alto della scheda è 56 (intestazione `h-14`), scritto una volta, con il commento che vale solo sotto i 1024 px; la barra lo passa a `collegaBlocchi`", [1, true, true], [(codice.match(/\b56\b/g) ?? []).length, /sotto i 1024/.test(src.slice(src.indexOf("MARGINE_ALTO_SCHEDA") - 700, src.indexOf("MARGINE_ALTO_SCHEDA") + 100)) && /72/.test(src.slice(src.indexOf("MARGINE_ALTO_SCHEDA") - 700, src.indexOf("MARGINE_ALTO_SCHEDA") + 100)), /useBlocchiCoprono\(true, MARGINE_ALTO_SCHEDA\)/.test(codice)]);
   c("la riga è alta 71 (+ 1 px di bordo = 72 del Design) in un punto solo e `--barra-h` esiste (il fuoco non finisce sotto la barra)", [1, true], [(codice.match(/\b71px\b/g) ?? []).length, /--barra-h/.test(codice)]);
 }

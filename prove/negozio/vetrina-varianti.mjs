@@ -9,6 +9,7 @@ import { CATALOGO, CATALOGO_UNA_FOTO, INVISIBLE_DERM, trovaParoleVietate } from 
 
 export async function prove(mod, { c, gruppo, radice }) {
   const V = mod["shop/cms/vetrina-varianti"];
+  const TESTI = mod["landing/testi-shop"];
   gruppo("VETRINA V1 · T78 · VARIANTI (23/11/2026)");
 
   const per = (slug) => CATALOGO.find((p) => p.slug === slug);
@@ -98,8 +99,8 @@ export async function prove(mod, { c, gruppo, radice }) {
 
   // ── etichettaCampione: «Esaurito» nell'etichetta accessibile ──
   c("campione disponibile: solo il nome del colore", "Nero", V.etichettaCampione("Nero", false));
-  c("campione esaurito: il nome e la parola «Esaurito» (testo di testi-shop.ts) nella stessa etichetta (V1-S4)", "Nero, Esaurito", V.etichettaCampione("Nero", true));
-  c("l'etichetta esaurita porta davvero la parola del testo, non una copia", true, /\bEsaurito\b/.test(V.etichettaCampione("Castano", true)));
+  c("campione esaurito: il nome e la parola «esaurito» (modello `esauritoAria` di testi-shop.ts) nella stessa etichetta (V1-S4, E18 C-15)", ["Nero, esaurito", true], [V.etichettaCampione("Nero", true), V.etichettaCampione("Nero", true) === TESTI.TESTI_SHOP.schedaNuova.esauritoAria.replace("{valore}", "Nero")]);
+  c("l'etichetta esaurita porta davvero la parola del testo, non una copia", true, /\besaurito\b/.test(V.etichettaCampione("Castano", true)));
   c("nessuna parola vietata nelle etichette", [], trovaParoleVietate(["Nero", "Castano"].flatMap((v) => [V.etichettaCampione(v, false), V.etichettaCampione(v, true)]).join(" ")));
 
   // ── valoreEsaurito: quale campione disegnare con la diagonale ──
@@ -124,6 +125,28 @@ export async function prove(mod, { c, gruppo, radice }) {
     const scelta = Object.freeze({ Colore: "Nero" });
     return V.skuScelto(alfa, scelta) === "PAT-ALFA-01" && V.messaggioMancante(alfa.opzioni, scelta) === null;
   })());
+
+  // ── E18 · T4 · il messaggio quando manca più di una scelta (C-15) e la variante unica (C-15, «una sola variante: nessun selettore») ──
+  const msg = (p, s) => V.testoSceltaMancante(p.opzioni, s);
+  c("una sola scelta mancante: la frase della singola opzione (`scheda.scegli.*`), e quale opzione manca", [{ testo: "Scegli il colore.", opzioni: ["Colore"] }], [msg(alfa, {})]);
+  c("due mancanti: «Scegli colore e misura.» (le due etichette in minuscolo, in ordine di pagina)", ["Scegli lunghezza e misura.", ["Lunghezza", "Misura"]], (() => { const m = msg(gamma, { Colore: "Nero" }); return [m.testo, m.opzioni]; })());
+  c("…con colore e lunghezza (beta ha solo due opzioni, nulla scelto)", ["Scegli colore e lunghezza."], [msg(beta, {}).testo]);
+  c("tre mancanti: «Scegli prima le opzioni qui sopra.»", ["Scegli prima le opzioni qui sopra.", ["Colore", "Lunghezza", "Misura"]], (() => { const m = msg(gamma, {}); return [m.testo, m.opzioni]; })());
+  c("niente da scegliere (tutto scelto, kit senza opzioni): null", [null, null], [msg(gamma, { Colore: "Nero", Lunghezza: "Corta", Misura: "Grande" }), msg(kit, {})]);
+  c("la frase non salta alla prossima: scelta la prima, la mancante è solo la seconda", ["Scegli la lunghezza.", ["Lunghezza"]], (() => { const m = V.testoSceltaMancante(beta.opzioni, { Colore: "Nero" }); return [m.testo, m.opzioni]; })());
+  c("un'opzione fuori elenco (nome libero del CRM): si legge il suo nome, mai «undefined»", [{ testo: "Finitura", opzioni: ["Finitura"] }], [V.testoSceltaMancante([{ nome: "Finitura", valori: [{ valore: "Opaca", campione: null }] }], {})]);
+  c("scelta assente o non valida: come niente scelto, nessun errore", [true, true], [msg(alfa, undefined)?.testo === "Scegli il colore.", msg(alfa, null)?.testo === "Scegli il colore."]);
+  c("i testi di scelta (`sceltaDue`, `sceltaTre`) non hanno parole vietate né segnaposto aperti dopo il riempimento", [[], false], [trovaParoleVietate(`${msg(gamma, { Colore: "Nero" }).testo} ${msg(gamma, {}).testo}`), /[{}]/.test(`${msg(gamma, { Colore: "Nero" }).testo} ${msg(gamma, {}).testo}`)]);
+
+  // una sola variante = nessuna scelta da fare: la scelta è la sua (nessun selettore, nessun «Scegli»)
+  const unaVar = (p) => ({ ...p, varianti: [p.varianti[0]] });
+  c("`sceltaEffettiva`: con una sola variante è la scelta di quella variante", [{ Colore: "Unico" }, "PAT-EPSILON-01"], [V.sceltaEffettiva(epsilon, {}), V.skuScelto(epsilon, V.sceltaEffettiva(epsilon, {}))]);
+  c("…anche per un prodotto con opzioni a cui è rimasta una variante sola", [{ Colore: "Nero" }], [V.sceltaEffettiva(unaVar(alfa), {})]);
+  c("…un kit senza opzioni: la scelta vuota (come oggi)", [{}], [V.sceltaEffettiva(kit, {})]);
+  c("con più varianti la scelta resta quella del cliente, mai riempita (nessuna preselezione sulle patch)", [{}, { Colore: "Nero" }], [V.sceltaEffettiva(alfa, {}), V.sceltaEffettiva(alfa, { Colore: "Nero" })]);
+  c("…nemmeno sulle patch con più opzioni (gamma, beta, delta): `{}` resta `{}`", [{}, {}, {}], [gamma, beta, delta].map((p) => V.sceltaEffettiva(p, {})));
+  c("`sceltaEffettiva` non modifica l'ingresso e ritorna sempre un oggetto", [true, true], [(() => { const s = Object.freeze({ Colore: "Nero" }); return V.sceltaEffettiva(alfa, s) === s; })(), typeof V.sceltaEffettiva(alfa, undefined) === "object"]);
+  c("con una sola variante, `messaggioMancante` sulla scelta effettiva non chiede niente", [null], [mancante(epsilon, V.sceltaEffettiva(epsilon, {}))]);
 
   // ── il file: riusa `varianteDaOpzioni`, non porta frasi, resta puro ──
   const sorgente = readFileSync(join(radice, "src/shop/cms/vetrina-varianti.ts"), "utf8");

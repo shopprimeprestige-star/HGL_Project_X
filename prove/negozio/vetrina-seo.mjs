@@ -12,6 +12,7 @@ export async function prove(mod, { c, gruppo, radice }) {
   gruppo("VETRINA V1 · T77 · SEO (23/11/2026)");
 
   const doc = Object.fromEntries(JSON.parse(readFileSync(join(radice, "prove/negozio/_testi-documento.json"), "utf8")).testi.map((t) => [t.chiave, t.doc]));
+  const per0 = (slug) => CATALOGO.find((p) => p.slug === slug);
   const SEI = [0, 1, 2, 3, 4, 5].map((i) => ({ slug: doc[`categorie.${i}.slug`], nome: doc[`categorie.${i}.nome`], metaTitolo: doc[`categorie.${i}.metaTitolo`], metaDescrizione: doc[`categorie.${i}.metaDescrizione`] }));
   const cat = (slug, nome, seo = { titolo: null, descrizione: null }) => ({ slug, nome, seo });
   const nude = SEI.map((x) => cat(x.slug, x.nome));
@@ -63,6 +64,30 @@ export async function prove(mod, { c, gruppo, radice }) {
   c("le stesse senza testo SEO: tutte diverse (modello con il nome), nessuna parola vietata", [true, true, []], [tuttiDiversi(senzaSeo.map((m) => m.titolo)), tuttiDiversi(senzaSeo.map((m) => m.descrizione)), senzaSeo.flatMap((m) => trovaParoleVietate(`${m.titolo} ${m.descrizione}`))]);
   c("non modifica la categoria (congelata: se scrivesse, lancerebbe)", 3, CATEGORIE.map((x) => S.metaCategoria(x)).length);
 
+  // ── la scheda (E18 T7, C-32): solo quando il CRM non ha scritto titolo e descrizione ──
+  const nuda = (p, extra = {}) => ({ ...p, seo: { titolo: null, descrizione: null, immagine: null }, ...extra });
+  const alfaN = nuda(per0("patch-prova-alfa"));
+  const sch = S.metaScheda(alfaN);
+  c("scheda senza testi del CRM: titolo «{nome} | Hair Genius Shop»", `${alfaN.nome} | Hair Genius Shop`, sch.titolo);
+  c("scheda senza testi del CRM: descrizione «{riga}. Da uno studio di Roma che applica patch.» (il punto della riga non si raddoppia)", `${alfaN.rigaPresentazione.replace(/\.$/, "")}. Da uno studio di Roma che applica patch.`, sch.descrizione);
+  c("scheda: titolo ≤ 60, descrizione ≤ 155, nessun prezzo, nessuna parola vietata", [true, true, false, []], [sch.titolo.length <= 60, sch.descrizione.length <= 155, /€|\d,\d\d/.test(`${sch.titolo} ${sch.descrizione}`), trovaParoleVietate(`${sch.titolo} ${sch.descrizione}`)]);
+  c("nome lungo (titolo oltre 60): solo il nome", "N".repeat(50), S.metaScheda(nuda(alfaN, { nome: "N".repeat(50) })).titolo);
+  c("nome che con «| Hair Genius Shop» supera i 60 segni: solo il nome; di 30 segni: nome e marchio", ["X".repeat(42), `${"X".repeat(30)} | Hair Genius Shop`], [S.metaScheda(nuda(alfaN, { nome: "X".repeat(42) })).titolo, S.metaScheda(nuda(alfaN, { nome: "X".repeat(30) })).titolo]);
+  c("senza riga di presentazione: la prima frase della descrizione breve", "Prima frase. Da uno studio di Roma che applica patch.", S.metaScheda(nuda(alfaN, { rigaPresentazione: null, descrizioneBreve: "Prima frase. Seconda frase." })).descrizione);
+  c("riga lunga: la descrizione resta ≤ 155 (se non ci sta, solo la riga)", [true, true], (() => { const riga = "R".repeat(120); const d = S.metaScheda(nuda(alfaN, { rigaPresentazione: riga })).descrizione; return [d.length <= 155, d === riga]; })());
+  c("senza riga e senza descrizione breve: nessuna descrizione inventata (vuota)", "", S.metaScheda(nuda(alfaN, { rigaPresentazione: null, descrizioneBreve: "" })).descrizione);
+  const scrittoCrm = S.metaScheda({ ...alfaN, seo: { titolo: "Titolo del CRM", descrizione: "Descrizione del CRM.", immagine: null } });
+  c("se il CRM ha scritto titolo e descrizione vincono quelli", { titolo: "Titolo del CRM", descrizione: "Descrizione del CRM." }, scrittoCrm);
+  c("titolo e descrizione si scelgono da soli (CRM solo il titolo → descrizione composta)", ["Titolo del CRM", sch.descrizione], (() => { const m = S.metaScheda({ ...alfaN, seo: { titolo: "Titolo del CRM", descrizione: null, immagine: null } }); return [m.titolo, m.descrizione]; })());
+  c("un testo del CRM vuoto o con segnaposto non vale", [sch.titolo, sch.descrizione], (() => { const m = S.metaScheda({ ...alfaN, seo: { titolo: "  ", descrizione: `x ${"{" + "{"}y}}`, immagine: null } }); return [m.titolo, m.descrizione]; })());
+  // la funzione che la rotta usa per la `head`: sostituisce solo title, description, og:title, og:description; il resto (og:url, immagine, noindex) resta com'è
+  const metaDi = [{ title: "vecchio" }, { name: "description", content: "vecchia" }, { property: "og:type", content: "product" }, { property: "og:title", content: "vecchio" }, { property: "og:description", content: "vecchia" }, { property: "og:url", content: "https://x/y" }, { property: "og:image", content: "https://x/i.jpg" }, { name: "robots", content: "noindex" }];
+  const dopo = S.metaDellaScheda(metaDi, alfaN);
+  c("`metaDellaScheda`: cambia i quattro testi, lascia gli altri meta uguali e nello stesso ordine", [true, true], [
+    JSON.stringify(dopo) === JSON.stringify([{ title: sch.titolo }, { name: "description", content: sch.descrizione }, metaDi[2], { property: "og:title", content: sch.titolo }, { property: "og:description", content: sch.descrizione }, ...metaDi.slice(5)]),
+    JSON.stringify(metaDi[0]) === JSON.stringify({ title: "vecchio" })]);
+  c("`metaDellaScheda` senza descrizione composta (vuota): la descrizione di prima resta", ["vecchia", "vecchia"], (() => { const d = S.metaDellaScheda(metaDi, nuda(alfaN, { rigaPresentazione: null, descrizioneBreve: "" })); return [d[1].content, d[4].content]; })());
+
   // ── la home ──
   const h = S.metaHome();
   c("meta della home = quello del documento §3.14", { titolo: doc["meta.home.titolo"], descrizione: doc["meta.home.descrizione"] }, h);
@@ -108,6 +133,6 @@ export async function prove(mod, { c, gruppo, radice }) {
   const sorgente = readFileSync(join(radice, "src/shop/cms/vetrina-seo.ts"), "utf8");
   const senzaCommenti = sorgente.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
   c("il modulo è puro: niente window, document, fetch, Date, Math.random, console, storage", [], senzaCommenti.match(/\b(window|document|fetch|localStorage|sessionStorage|navigator|Date|console)\b|Math\.random/g) ?? []);
-  c("importa solo i testi dello shop e i tipi", [], (senzaCommenti.match(/^\s*import\s.*$/gm) ?? []).filter((r) => !/from "@\/landing\/testi-shop"/.test(r) && !/^\s*import type\b/.test(r)));
+  c("importa solo i testi dello shop, la regola pura dell'apertura e i tipi", [], (senzaCommenti.match(/^\s*import\s.*$/gm) ?? []).filter((r) => !/from "@\/landing\/testi-shop"/.test(r) && !/from "\.\/vetrina-apertura"/.test(r) && !/^\s*import type\b/.test(r)));
   c("l'indirizzo dello studio non è scritto nel modulo", [], trovaParoleVietate(sorgente).filter((p) => /scipioni/i.test(p)));
 }

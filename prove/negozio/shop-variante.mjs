@@ -96,39 +96,44 @@ export async function prove(mod, { c, gruppo, radice }) {
   const sel = radio((await disegna(alfa, { Colore: "Castano" })).html);
   c("la spunta c'è solo nel valore scelto", [0, 1, 0], sel.map((r) => conta(r.dentro, /<svg/g)));
   c("…l'anello è un bordo notte (non c'è in quelli non scelti)", [false, true, false], sel.map((r) => /border-\[#0A1430\](?!\/)/.test(r.attr.class ?? "")));
-  const sottoDi = (html) => html.match(/<p[^>]*data-scelto[^>]*>([^<]*)</)?.[1];
-  c("il nome del valore scelto sta sotto i campioni (vuoto se non si è scelto)", ["Castano", ""], [sottoDi((await disegna(alfa, { Colore: "Castano" })).html), sottoDi(a.html)]);
-  c("sotto i campioni c'è sempre il posto del nome (`min-h-`: niente salti al momento della scelta)", true, /<p[^>]*data-scelto[^>]*min-h-/.test(a.html) || /<p[^>]*min-h-[^>]*data-scelto/.test(a.html));
-  c("le pillole non hanno la riga del nome (il nome è la pillola)", 0, conta((await disegna(delta, { Misura: "Media" })).html, /data-scelto/g));
+  // E18 (C-15, 4.7): il nome sta nell'etichetta, «Colore: Castano»; senza scelta l'etichetta è solo «Colore» (nessuna preselezione)
+  const etichettaDi = (html) => leggibile(html.match(/<p id="[^"]*-etichetta"[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? "");
+  c("il nome del valore scelto sta nell'etichetta: «Colore: Castano»; senza scelta solo «Colore» (nessun valore, nessun due punti)", ["Colore: Castano", "Colore"], [etichettaDi((await disegna(alfa, { Colore: "Castano" })).html), etichettaDi(a.html)]);
+  c("…`data-scelto` marca il nome scelto, e c'è solo quando si è scelto (nessun nodo vuoto)", [1, 0], [conta((await disegna(alfa, { Colore: "Castano" })).html, /data-scelto/g), conta(a.html, /data-scelto/g)]);
+  c("…l'etichetta è la stessa cosa che il gruppo legge (aria-labelledby): il lettore dice «Colore: Castano»", true, (await disegna(alfa, { Colore: "Castano" })).html.includes('aria-labelledby="'));
+  c("le pillole non hanno il nome nell'etichetta (il nome è la pillola)", 0, conta((await disegna(delta, { Misura: "Media" })).html, /data-scelto/g));
   const pillole = radio((await disegna(delta, { Misura: "Media" })).html);
   c("la pillola scelta si riempie di notte con il testo bianco (e ha aria-checked: non solo il colore)", [[false, true, false], [false, true, false]], [pillole.map((r) => /bg-\[#0A1430\]/.test(r.attr.class)), pillole.map((r) => r.attr["aria-checked"] === "true")]);
 
   // ── esaurito: diagonale + parola nell'etichetta ──
   const sg = radio((await disegna(gamma, { Lunghezza: "Corta", Misura: "Piccola" })).html);
-  c("etichette dei colori: «Nero, Esaurito» (Nero/Corta/Piccola è esaurita) e «Castano»", ["Nero, Esaurito", "Castano"], sg.slice(0, 2).map((r) => r.attr["aria-label"]));
-  c("…la parola viene da `testi-shop.ts` (non scritta nel componente)", true, sg[0].attr["aria-label"].endsWith(`, ${T.TESTI_SHOP.scheda.esaurito}`));
-  c("…e le etichette sono quelle di `etichettaCampione` con `valoreEsaurito` (nessuna regola riscritta)", ["Nero, Esaurito", "Castano"], ["Nero", "Castano"].map((v) => V.etichettaCampione(v, V.valoreEsaurito(gamma, "Colore", v, { Lunghezza: "Corta", Misura: "Piccola" }))));
+  c("etichette dei colori: «Nero, esaurito» (Nero/Corta/Piccola è esaurita) e «Castano»", ["Nero, esaurito", "Castano"], sg.slice(0, 2).map((r) => r.attr["aria-label"]));
+  c("…la parola viene da `testi-shop.ts` (modello `esauritoAria`, non scritta nel componente)", true, sg[0].attr["aria-label"] === T.TESTI_SHOP.schedaNuova.esauritoAria.replace("{valore}", "Nero"));
+  c("…e le etichette sono quelle di `etichettaCampione` con `valoreEsaurito` (nessuna regola riscritta)", ["Nero, esaurito", "Castano"], ["Nero", "Castano"].map((v) => V.etichettaCampione(v, V.valoreEsaurito(gamma, "Colore", v, { Lunghezza: "Corta", Misura: "Piccola" }))));
   c("la diagonale c'è solo sul valore esaurito (data-esaurito) e non nell'altro", [true, false], [/data-esaurito/.test(sg[0].dentro), /data-esaurito/.test(sg[1].dentro)]);
-  c("con altre scelte cambia: Lunghezza Corta + Misura Grande → Castano esaurito, Nero no", ["Nero", "Castano, Esaurito"], radio((await disegna(gamma, { Lunghezza: "Corta", Misura: "Grande" })).html).slice(0, 2).map((r) => r.attr["aria-label"]));
+  c("con altre scelte cambia: Lunghezza Corta + Misura Grande → Castano esaurito, Nero no", ["Nero", "Castano, esaurito"], radio((await disegna(gamma, { Lunghezza: "Corta", Misura: "Grande" })).html).slice(0, 2).map((r) => r.attr["aria-label"]));
   c("l'esaurito si può scegliere (V1-S4: «scegliendola il bottone è disabilitato Esaurito»): il radio è un bottone vivo, senza disabled", [false, false], [/\sdisabled/.test(sg[0].cru), /aria-disabled/.test(sg[0].cru)]);
   const sp = radio((await disegna(gamma, { Colore: "Castano", Lunghezza: "Corta" })).html).slice(4);
-  c("misura con Castano/Corta: Grande esaurita, Piccola no (etichetta e diagonale)", [["Piccola", "Grande, Esaurito"], [false, true]], [sp.map((r) => r.attr["aria-label"]), sp.map((r) => /data-esaurito/.test(r.dentro))]);
+  c("misura con Castano/Corta: Grande esaurita, Piccola no (etichetta e diagonale)", [["Piccola", "Grande, esaurito"], [false, true]], [sp.map((r) => r.attr["aria-label"]), sp.map((r) => /data-esaurito/.test(r.dentro))]);
   c("nessun prodotto, nemmeno tutto esaurito, mette `disabled` sui radio (epsilon)", 0, conta((await disegna(per("patch-prova-epsilon"))).html, /\sdisabled/g));
-  c("epsilon (tutto esaurito, un solo colore): il campione è «Unico, Esaurito»", ["Unico, Esaurito"], radio((await disegna(per("patch-prova-epsilon"))).html).map((r) => r.attr["aria-label"]));
+  c("epsilon (una sola variante, esaurita): nessun selettore (C-15: con una sola variante non c'è niente da scegliere); l'«esaurito» lo dice il bottone", "", (await disegna(per("patch-prova-epsilon"))).html);
 
   // ── il messaggio accanto alla scelta mancante ──
   const senza = await disegna(alfa);
-  c("senza messaggio: la zona `aria-live` c'è (vuota) e nessun testo «Scegli»", [true, false], [/aria-live="polite"/.test(senza.html), /Scegli/.test(senza.html)]);
+  c("senza messaggio: nessun `role=\"alert\"` e nessun testo «Scegli»", [0, false], [conta(senza.html, /role="alert"/g), /Scegli/.test(senza.html)]);
   const colore = V.messaggioMancante(alfa.opzioni, {});
   const msg = await disegna(alfa, {}, { mancante: colore });
   c("manca il colore: «Scegli il colore.» accanto al gruppo del colore", true, leggibile(msg.html).includes("Scegli il colore."));
   c("…il testo viene da `testi-shop.ts` (TESTI_PROVVISORI.scheda.scegli.colore)", true, leggibile(msg.html).includes(T.TESTI_PROVVISORI.scheda.scegli.colore));
-  c("…dentro la zona `aria-live` (il lettore di schermo lo dice)", true, /aria-live="polite"[^>]*>(?:(?!<\/div>)[\s\S])*Scegli il colore\./.test(msg.html));
+  c("…è un avviso (`role=\"alert\"`: il lettore di schermo lo dice subito), UNO solo", [1, true], [conta(msg.html, /role="alert"/g), /role="alert"[^>]*>(?:(?!<\/p>)[\s\S])*Scegli il colore\./.test(msg.html)]);
+  c("…sta accanto all'etichetta (sulla stessa riga, PRIMA dei campioni), in `#B3261E`", [true, true], [msg.html.indexOf('role="alert"') < msg.html.indexOf('role="radiogroup"'), /role="alert"[^>]*class="[^"]*text-\[#B3261E\]|class="[^"]*text-\[#B3261E\][^"]*"[^>]*role="alert"/.test(msg.html)]);
   c("…e il gruppo lo richiama con aria-describedby (stesso id del messaggio)", true, (() => { const id = msg.html.match(/role="radiogroup"[^>]*aria-describedby="([^"]*)"/)?.[1] ?? msg.html.match(/aria-describedby="([^"]*)"[^>]*role="radiogroup"/)?.[1]; return !!id && msg.html.includes(`id="${id}"`); })());
   c("senza messaggio il gruppo non punta a niente (nessun aria-describedby)", 0, conta(senza.html, /aria-describedby/g));
-  c("il messaggio sta nel gruppo giusto: manca la Lunghezza → solo lì, non nel Colore", [false, true, false], gruppi((await disegna(gamma, { Colore: "Nero" }, { mancante: V.messaggioMancante(gamma.opzioni, { Colore: "Nero" }) })).html).map((g) => g.includes("Scegli")));
+  // il messaggio sta accanto all'etichetta: nel pezzo di marcatura che PRECEDE ogni gruppo
+  const perGruppo = (html) => html.split(/(?=<div><div class="[^"]*"><p id=)/).filter((x) => x.includes('role="radiogroup"'));
+  c("il messaggio sta nel gruppo giusto: manca la Lunghezza → solo lì, non nel Colore", [false, true, false], perGruppo((await disegna(gamma, { Colore: "Nero" }, { mancante: V.messaggioMancante(gamma.opzioni, { Colore: "Nero" }) })).html).map((g) => g.includes("Scegli")));
   c("manca la misura → «Scegli la misura.»", true, leggibile((await disegna(delta, {}, { mancante: V.messaggioMancante(delta.opzioni, {}) })).html).includes("Scegli la misura."));
-  c("il messaggio non è disegnato come un errore di solo colore: ha un'icona", true, /<svg/.test(msg.html.slice(msg.html.indexOf('aria-live="polite"'))));
+  c("il messaggio non è disegnato come un errore di solo colore: ha un'icona", true, /<svg/.test(msg.html.slice(msg.html.indexOf('role="alert"'))));
   // un nome libero del CRM: nessuna chiave nei testi → ripiego, mai «undefined»
   const strano = { ...copia(alfa), opzioni: [{ nome: "Finitura", valori: [{ valore: "Opaca", campione: null }, { valore: "Lucida", campione: null }] }], varianti: [{ sku: "PAT-ALFA-01", nome: "Opaca", opzioni: { Finitura: "Opaca" }, prezzoCent: 100, disponibile: true }, { sku: "PAT-ALFA-02", nome: "Lucida", opzioni: { Finitura: "Lucida" }, prezzoCent: 100, disponibile: true }] };
   const mStrano = V.messaggioMancante(strano.opzioni, {});
@@ -136,6 +141,28 @@ export async function prove(mod, { c, gruppo, radice }) {
   c("opzione «Finitura» (nome libero, nessun testo previsto): la chiave non esiste ma si legge il nome, mai «undefined»", [{ opzione: "Finitura", chiave: "scheda.scegli.finitura" }, true, false, false], [mStrano, leggibile(rStrano.html).includes("Finitura"), /undefined|null|NaN|\[object/.test(rStrano.html), leggibile(rStrano.html).includes("scheda.scegli")]);
   c("…e anche con una chiave senza opzione nei dati (messaggio vecchio): niente errori", "string", typeof (await disegna(alfa, {}, { mancante: { opzione: "Altro", chiave: "scheda.scegli.altro" } })).html);
   c("il nome di un'opzione non prende mai il posto dell'HTML (nessuna marcatura dal nome)", false, (await disegna({ ...copia(strano), opzioni: [{ nome: "<b>x</b>", valori: [{ valore: "<i>y</i>", campione: null }] }] })).html.includes("<b>x</b>"));
+
+  // ── E18 · T4: più scelte mancanti, bordo dell'errore, WhatsApp sotto i campioni, una sola variante ──
+  const mG = V.messaggioMancante(gamma.opzioni, {});
+  const dueMancanti = await disegna(gamma, { Lunghezza: "Media" }, { mancante: V.messaggioMancante(gamma.opzioni, { Lunghezza: "Media" }) });
+  c("due scelte mancanti (colore, misura): UN solo messaggio «Scegli colore e misura.», accanto all'etichetta del PRIMO gruppo mancante", [1, true, [true, false, false]], [conta(dueMancanti.html, /role="alert"/g), leggibile(dueMancanti.html).includes("Scegli colore e misura."), perGruppo(dueMancanti.html).map((g) => g.includes("Scegli"))]);
+  const treMancanti = await disegna(gamma, {}, { mancante: mG });
+  c("tre mancanti: «Scegli prima le opzioni qui sopra.», una volta sola", [1, true], [conta(treMancanti.html, /role="alert"/g), leggibile(treMancanti.html).includes("Scegli prima le opzioni qui sopra.")]);
+  const bordoErrore = (html) => radio(html).map((r) => /border-\[#B3261E\]/.test(r.attr.class ?? ""));
+  const unaScelta = await disegna(gamma, { Colore: "Nero" }, { mancante: V.messaggioMancante(gamma.opzioni, { Colore: "Nero" }) });
+  c("i campioni e le pillole dei gruppi che mancano prendono il bordo 2 px `#B3261E`; quelli di un gruppo già scelto no (colore scelto → solo lunghezza e misura)", [[false, false, true, true, true, true], [true, true, true, true, true, true]], [bordoErrore(unaScelta.html), bordoErrore(treMancanti.html)]);
+  c("senza messaggio nessun bordo rosso", 0, bordoErrore(a.html).filter(Boolean).length);
+  c("il bordo rosso non è solo colore: il messaggio ha icona e parola (V-15, C-33)", [true, true], [/<svg/.test(msg.html.slice(msg.html.indexOf('role="alert"'))), leggibile(msg.html).includes("Scegli")]);
+
+  const unaVar = (p) => ({ ...p, varianti: [p.varianti[0]] });
+  const wa = "Scrivici su WhatsApp: testo di prova";
+  const conWa = await disegna(alfa, {}, { whatsapp: wa });
+  c("WhatsApp (solo se dato): una riga di TESTO con icona sotto i campioni, mai un bottone né un link, UNA volta", [1, true, 0, 0], [conta(conWa.html, new RegExp(wa.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g")), conWa.html.indexOf(wa) > conWa.html.lastIndexOf('role="radio"'), conta(conWa.html, /<a\b/g), radio(conWa.html).filter((r) => r.attr.role !== "radio").length]);
+  c("…senza il testo (non confermato) non c'è niente: nessuna riga, nessun segnaposto", [false, false], [leggibile((await disegna(alfa)).html).includes("WhatsApp"), /undefined|null/.test((await disegna(alfa, {}, { whatsapp: null })).html)]);
+  const conWaGamma = await disegna(gamma, {}, { whatsapp: wa });
+  c("…con colore e misura sta SOTTO i campioni del colore e PRIMA delle pillole della misura", true, (() => { const h = conWaGamma.html; return h.indexOf(wa) > h.indexOf('data-opzione="Colore"') && h.indexOf(wa) < h.indexOf('data-opzione="Misura"'); })());
+  c("…una scheda senza campioni (solo misura) non la disegna nemmeno se il testo c'è (è «Dubbi sul colore»)", false, leggibile((await disegna(delta, {}, { whatsapp: wa })).html).includes("WhatsApp"));
+  c("una sola variante: nessun selettore, nessun «Scegli» (C-15)", ["", ""], [(await disegna(unaVar(alfa))).html, (await disegna(per("patch-prova-epsilon"))).html]);
 
   // ── la scelta: cosa fa il clic ──
   const clicca = async (p, scelta, etichetta) => {
@@ -155,7 +182,7 @@ export async function prove(mod, { c, gruppo, radice }) {
   c("gamma, completata col colore: una variante, un conteggio con il suo SKU", [1, V.skuScelto(gamma, { Lunghezza: "Media", Misura: "Grande", Colore: "Nero" })], [p3.contatori.length, p3.contatori[0][1].sku]);
   let p4 = await clicca(alfa, { Colore: "Castano" }, "Castano");
   c("clic sul valore già scelto: niente cambia, niente conteggio (un conteggio per scelta, non per clic)", [undefined, undefined], [p4.scelte, p4.contatori]);
-  let p5 = await clicca(gamma, { Colore: "Nero", Lunghezza: "Corta" }, "Piccola, Esaurito");
+  let p5 = await clicca(gamma, { Colore: "Nero", Lunghezza: "Corta" }, "Piccola, esaurito");
   c("si sceglie anche un esaurito (Nero/Corta/Piccola): onScegli, e il conteggio parte con quello SKU", [[{ Colore: "Nero", Lunghezza: "Corta", Misura: "Piccola" }], 1], [p5.scelte, p5.contatori?.length]);
   c("la scelta passata non viene toccata (nuovo oggetto, mai la stessa memoria)", true, await (async () => { const scelta = { Colore: "Nero" }; const r = await disegna(gamma, scelta); r.pagina.gestori.find((x) => x.tipo === "button" && x.props["aria-label"] === "Media")?.props.onClick({}); return JSON.stringify(scelta) === '{"Colore":"Nero"}'; })());
 
@@ -182,7 +209,7 @@ export async function prove(mod, { c, gruppo, radice }) {
     radio((await disegna(gamma, {})).html).slice(0, 2).map((r) => r.attr["aria-label"]),
   ]);
   c("…e un'opzione che il prodotto non ha ({Taglia: «XL»}) non pesa", ["Nero", "Castano"], radio((await disegna(gamma, { Taglia: "XL" })).html).slice(0, 2).map((r) => r.attr["aria-label"]));
-  c("…ma una scelta vera continua a pesare (Corta + Piccola: Nero è esaurito)", "Nero, Esaurito", radio((await disegna(gamma, { Lunghezza: "Corta", Misura: "Piccola", Taglia: "XL" })).html)[0].attr["aria-label"]);
+  c("…ma una scelta vera continua a pesare (Corta + Piccola: Nero è esaurito)", "Nero, esaurito", radio((await disegna(gamma, { Lunghezza: "Corta", Misura: "Piccola", Taglia: "XL" })).html)[0].attr["aria-label"]);
   // (2) la tastiera: il gestore vero, preso dal disegno con un jsx-runtime che registra `onKeyDown`
   const tasto = async (p, scelta, gruppoN, qui, key) => {
     const r = await rendiComponente(radice, FILE, "SelettoreVariante", { prodotto: p, scelta, onScegli: (x) => (r.pagina.scelte ??= []).push(x) }, { finti: { "react/jsx-runtime": JSX_TASTI(radice) } });

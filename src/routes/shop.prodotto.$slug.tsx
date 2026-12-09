@@ -15,6 +15,9 @@ import { modalitaCatalogo, schedaProdotto } from "@/shop/cms/catalogo.functions"
 import { ErroreShop, NonTrovataShop, useStatoPagina } from "@/components/shop/guscio/GuscioShop";
 import { PaginaScheda } from "@/components/shop/pagine/PaginaScheda";
 import { RiquadroAnteprima } from "@/components/shop/scheda/RiquadroAnteprima";
+import { ScheletroScheda } from "@/components/shop/scheda/ScheletroScheda";
+import { RITARDO_SCHELETRO_MS } from "@/shop/cms/vetrina-interazioni";
+import { metaDellaScheda } from "@/shop/cms/vetrina-seo";
 import type { SpedizionePubblica } from "@/shop/cassa/spedizione";
 import { tariffaSpedizione } from "@/shop/cassa/tariffe.functions";
 import { cassaPubblica, type CassaPubblica } from "@/shop/cms/cassa-pubblica.functions";
@@ -72,15 +75,21 @@ export const Route = createFileRoute("/shop/prodotto/$slug")({
     const [tariffa, testi, cassa] = await conAltre;
     return { scheda, anteprima: Boolean(scheda.prodotto.anteprima), tariffa, testi, cassa };
   },
-  // con il catalogo `codice` la testata resta quella di `shop.tsx`; con il CMS: titolo, descrizione, immagine, canonical e JSON-LD (non in anteprima)
+  //  Mentre carica, lo scheletro della scheda (E18 C-16): dopo i 300 ms dello shop, non prima.
+  //  Solo con `cms`: i suoi stili vivono sotto `[data-shop-v1]`; nel guscio vecchio (shop chiuso) sarebbe invisibile.
+  pendingMs: RITARDO_SCHELETRO_MS,
+  pendingComponent: ScheletroSeCms,
+  // con il catalogo `codice` la testata resta quella di `shop.tsx`; con il CMS: titolo, descrizione, immagine, canonical e JSON-LD (non in anteprima).
+  // I testi di titolo e descrizione sono quelli di C-32 (`metaDellaScheda`): vince il CRM, altrimenti «{nome} | Hair Genius Shop» e la riga di presentazione.
   head: ({ loaderData, match }) => {
     if (match?.status === "notFound") {
       const nt = testataScheda(null, false, SITO);
       return { meta: nt.meta, links: nt.links, scripts: nt.scripts };
     }
     if (!loaderData || loaderData.scheda.tipo === "codice") return {};
-    const t = testataScheda(loaderData.scheda.tipo === "cms" ? loaderData.scheda.prodotto : null, loaderData.anteprima, SITO);
-    return { meta: t.meta, links: t.links, scripts: t.scripts };
+    const p = loaderData.scheda.tipo === "cms" ? loaderData.scheda.prodotto : null;
+    const t = testataScheda(p, loaderData.anteprima, SITO);
+    return { meta: p ? metaDellaScheda(t.meta, p) : t.meta, links: t.links, scripts: t.scripts };
   },
   //  Guasto (loader lanciato: `match.status` «error», nessun `loaderData`) → `no-store`; anteprima → `private, no-store`.
   headers: ({ loaderData, match }) => intestazioniScheda({ anteprima: Boolean(loaderData?.anteprima), errore: match?.status === "error" }),
@@ -121,6 +130,10 @@ function ErroreTemporaneo() {
 
 //  Con `cms` (V1) 404 e 500 sono quelli del guscio nuovo: dicono al guscio il loro stato, così sotto non compare la barra della consulenza.
 //  Con `codice` (o se il contesto manca) restano quelli di oggi.
+function ScheletroSeCms() {
+  return Route.useRouteContext().modalita === "cms" ? <ScheletroScheda /> : null;
+}
+
 function NonTrovataScheda() {
   return Route.useRouteContext().modalita === "cms" ? <NonTrovataShop /> : <NonTrovato />;
 }
@@ -178,7 +191,7 @@ function SchedaNuova({ dati, prodotto, fondoChiaro = false }: { dati: Caricato; 
   }, [slug, anteprima]);
   const pagina = (
     <>
-      {anteprima && <RiquadroAnteprima nascosti={prodotto.anteprima?.nascosti} />}
+      {anteprima && <RiquadroAnteprima nascosti={prodotto.anteprima?.nascosti} prodotto={prodotto} tariffa={dati.tariffa} />}
       <PaginaScheda scheda={dati.scheda} tariffa={dati.tariffa} testi={dati.testi} cassa={dati.cassa} anteprima={anteprima} />
     </>
   );

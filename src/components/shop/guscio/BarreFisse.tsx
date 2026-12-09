@@ -19,9 +19,9 @@
  *  sotto i 1024 px, senza sovrapporsi, e senza spostarle a destra (a 640 px a destra resterebbero 176 px: non bastano). T103c lo guarda. */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Link } from "@tanstack/react-router";
-import { Check } from "lucide-react";
 import { FotoShop } from "@/components/shop/FotoShop";
-import { TESTI_SHOP } from "@/landing/testi-shop";
+import { ATTRIBUTO_BOTTONE } from "@/components/shop/guscio/attributo-barra";
+import { TESTI_PROVVISORI, TESTI_SHOP, riempi } from "@/landing/testi-shop";
 import { spazioRiservato } from "@/shop/cms/vetrina-barre";
 import { barraCarrello, testoPrezzo, type PrezzoVista } from "@/shop/cms/vetrina-carrello";
 import type { MisureFoto } from "@/shop/cms/vetrina-foto";
@@ -41,11 +41,22 @@ export interface BloccoMisurato {
 export const ATTRIBUTO_BLOCCO = { "data-barra-nascondi": "vista" } as const;
 
 /** `alto` = l'altezza UTILE dello schermo: quella sopra il banner dei cookie (`innerHeight - altezzaBanner`), perché ciò che sta dietro il banner non
- *  si vede e non si tocca. Un blocco copre la barra se una sua parte è nell'area utile; un blocco tutto sotto il banner conta come uscito (la barra compare).
- *  Un blocco senza dimensioni (`display:none`) o con un valore sconosciuto non conta. */
-export function bloccoCopre(blocchi: readonly BloccoMisurato[], alto: number): boolean {
-  return blocchi.some((b) => !(b.width === 0 && b.height === 0) && b.tipo === "vista" && b.bottom > 0 && b.top < alto);
+ *  si vede e non si tocca. Un blocco senza dimensioni (`display:none`) o con un valore sconosciuto non conta. Due regole, secondo il valore dell'attributo:
+ *   · `"vista"` (carrello, riepilogo; `ATTRIBUTO_BLOCCO`): copre la barra se una sua parte è nell'area utile; un blocco tutto sotto il banner conta come uscito.
+ *     NON dipende da `margineAlto`: il carrello si comporta come prima (E18, N-8);
+ *   · `"dentro"` (il bottone della scheda; `ATTRIBUTO_BOTTONE`): copre la barra solo se il bottone è INTERAMENTE nell'area utile, cioè sotto l'intestazione
+ *     (`margineAlto`) e sopra il banner. Un bottone tagliato, anche solo in parte, lascia la barra (V-14: mai un bottone a metà senza barra).
+ *  `margineAlto` = l'intestazione fissa che copre la cima dello schermo; senza, 0. */
+export function bloccoCopre(blocchi: readonly BloccoMisurato[], alto: number, margineAlto = 0): boolean {
+  return blocchi.some((b) => {
+    if (b.width === 0 && b.height === 0) return false;
+    if (b.tipo === "vista") return b.bottom > 0 && b.top < alto;
+    return b.tipo === ATTRIBUTO_BOTTONE["data-barra-nascondi"] && b.top >= margineAlto && b.bottom <= alto;
+  });
 }
+
+/** L'intestazione fissa della scheda: 56 px (`h-14`). Vale SOLO sotto i 1024 px: da `lg` l'intestazione è 72, ma lì la barra non esiste (`lg:hidden`). */
+const MARGINE_ALTO_SCHEDA = 56;
 
 /** Quanto schermo occupa il banner dei cookie, dal basso, in px interi (0 se non c'è, mai oltre lo schermo). */
 export function altezzaBanner(rect: { top: number; height: number } | null | undefined, alto: number): number {
@@ -105,8 +116,8 @@ function seguiBanner(win: Finestra, doc: Document, quandoCambia: () => void): ()
 
 /** Rilegge le posizioni subito e poi a ogni scorrimento, ridimensionamento, cambio d'altezza della pagina (contenuti che arrivano dopo) e del banner.
  *  L'altezza utile è quella sopra il banner. Restituisce la funzione che scollega tutto. */
-export function collegaBlocchi(win: Finestra, doc: Document, quandoCambia: (copre: boolean) => void): () => void {
-  const verifica = () => quandoCambia(bloccoCopre(misuraBlocchi(doc), win.innerHeight - altezzaBanner(bannerDi(doc)?.getBoundingClientRect(), win.innerHeight)));
+export function collegaBlocchi(win: Finestra, doc: Document, quandoCambia: (copre: boolean) => void, margineAlto = 0): () => void {
+  const verifica = () => quandoCambia(bloccoCopre(misuraBlocchi(doc), win.innerHeight - altezzaBanner(bannerDi(doc)?.getBoundingClientRect(), win.innerHeight), margineAlto));
   const r = perFotogramma(win, verifica);
   verifica();
   win.addEventListener("scroll", r.pianifica, { passive: true });
@@ -182,13 +193,13 @@ export function useAltezzaBanner(): void {
 const ZONA_GESTI = "max(0px, calc(env(safe-area-inset-bottom, 0px) - var(--banner-h, 0px)))";
 
 /** Parte «coperta» (nascosta) e si scopre solo dopo il primo controllo, fatto prima del disegno: mai un fotogramma sopra il bottone. */
-function useBlocchiCoprono(attiva: boolean) {
+function useBlocchiCoprono(attiva: boolean, margineAlto = 0) {
   const rif = useRef<HTMLDivElement | null>(null);
   const [copre, setCopre] = useState(true);
   useLayoutEffect(() => {
     if (!attiva) return;
-    return collegaBlocchi(window, document, setCopre);
-  }, [attiva]);
+    return collegaBlocchi(window, document, setCopre, margineAlto);
+  }, [attiva, margineAlto]);
   return { rif, copre };
 }
 
@@ -234,33 +245,48 @@ interface PropsAcquisto {
   prezzo: PrezzoVista;
   /** Centesimi → «289,00 €». */
   formatta: (cent: number) => string;
+  /** Nessuna variante scelta e cifre diverse: la cifra è la più bassa e si dice «Da …», come nella pagina. */
+  conDa?: boolean;
   /** Le misure della foto della variante; senza, nessuna miniatura. */
   foto?: Partial<MisureFoto> | null;
   esaurito?: boolean;
-  /** I 2 secondi di «Aggiunto» (`statoAggiunta`, T105). */
+  /** Già aggiunto in questa visita (chi la monta passa «è nel carrello», non i 2 s di «Aggiunto»): la barra entra sempre e il passo dopo è «Vai al carrello», pieno. */
   aggiunto?: boolean;
+  /** Anteprima: «Aggiungi al carrello» spento (`aria-disabled`), nessun gestore. Vince su `aggiunto`. */
+  spenta?: boolean;
   /** Lo stesso gesto del bottone nel blocco: aggiunge, oppure (manca una scelta) porta il fuoco alla scelta, che scorre fin lì. */
   onAggiungi: () => void;
 }
 
-export function BarraAcquisto({ nome, prezzo, formatta, foto, esaurito = false, aggiunto = false, onAggiungi }: PropsAcquisto) {
-  const { rif, copre } = useBlocchiCoprono(true);
-  useBarraH(rif, !copre);
+export function BarraAcquisto({ nome, prezzo, formatta, conDa = false, foto, esaurito = false, aggiunto = false, spenta = false, onAggiungi }: PropsAcquisto) {
+  const { rif, copre } = useBlocchiCoprono(true, MARGINE_ALTO_SCHEDA);
+  const vaiAlCarrello = aggiunto && !esaurito && !spenta;
+  const visibile = vaiAlCarrello || !copre;
+  useBarraH(rif, visibile);
   const t = TESTI_SHOP.scheda;
   return (
-    <ContenitoreBarra visibile={!copre} etichetta={t.aggiungi} rif={rif}>
+    <ContenitoreBarra visibile={visibile} etichetta={t.aggiungi} rif={rif}>
       {/* La miniatura non dice niente che il nome accanto non dica: alt vuoto. Sotto i 360 px (359,98 = prima di 360) il posto serve al nome. */}
-      <FotoShop foto={foto} alt="" uso="miniatura" className="h-12 w-12 shrink-0 rounded-md max-[359.98px]:hidden" />
+      <FotoShop foto={foto} alt="" uso="miniaturaBarra" trattamento="isolata" className="h-12 w-12 shrink-0 rounded-md max-[359.98px]:hidden" />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm text-ink-muted">{nome}</p>
-        <p className="text-base font-semibold tabular-nums text-ink">{testoPrezzo(prezzo, formatta)}</p>
+        <p className="truncate text-sm leading-5 text-ink-muted">{nome}</p>
+        <p className="text-base font-semibold leading-[22px] tabular-nums text-ink">{conDa && prezzo.tipo === "cifra" ? riempi(TESTI_PROVVISORI.card.da, { prezzo: testoPrezzo(prezzo, formatta) }) : testoPrezzo(prezzo, formatta)}</p>
       </div>
-      <button type="button" onClick={onAggiungi} disabled={esaurito} className={BOTTONE}>
-        <span aria-live="polite" className="inline-flex items-center gap-2">
-          {aggiunto && !esaurito && <Check className="shop-pop h-4 w-4" aria-hidden="true" />}
-          {esaurito ? t.esaurito : aggiunto ? t.aggiunto : t.aggiungi}
-        </span>
-      </button>
+      {vaiAlCarrello ? (
+        <Link to="/shop/carrello" className={BOTTONE}>
+          {t.vaiAlCarrello}
+        </Link>
+      ) : (
+        <button
+          type="button"
+          onClick={spenta ? undefined : onAggiungi}
+          disabled={esaurito}
+          aria-disabled={spenta || undefined}
+          className={`${BOTTONE} aria-disabled:border-ink/30 aria-disabled:bg-white aria-disabled:text-ink-muted aria-disabled:hover:bg-white`}
+        >
+          {esaurito ? t.esaurito : t.aggiungi}
+        </button>
+      )}
     </ContenitoreBarra>
   );
 }

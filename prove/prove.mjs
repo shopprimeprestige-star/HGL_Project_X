@@ -611,6 +611,8 @@ const MODULI = [
   "lib/carattere",
   //  Testi e chiavi dei media della landing /invisible-derm: prove in prove/idee/landing-invisible-derm.mjs.
   "landing/testi-invisible-derm",
+  //  Testi dello shop (E18): `vetrina-varianti` e `vetrina-venduto-da` li leggono da `mod`.
+  "landing/testi-shop",
   //  ⚠️ La temperatura del lead (Caldo/Medio/Freddo): una regola sola per
   //   «Oggi», Lead importati e la scheda. Vedi proveDellaTemperatura.
   "temperatura-lead",

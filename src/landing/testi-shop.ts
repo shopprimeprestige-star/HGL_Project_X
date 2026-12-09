@@ -185,6 +185,44 @@ export const TESTI_SHOP = {
     boxBottone: "Parlane con noi, gratis",
     tiServeAnche: "Ti serve anche",
   },
+  /** Scheda prodotto nuova (E18), frasi fisse del documento `20-sito/2026-12-09-scheda-prodotto.md` §3.2 (A-K). Qui solo quelle che mancano o che cambiano:
+   *  quelle uguali a prima restano in `scheda` («Aggiungi al carrello», «Aggiunto», «Vai al carrello», «{nome} è nel carrello», «Esaurito», le etichette delle
+   *  varianti, «Il colore, alla luce del giorno», «Nella confezione», «Come si usa», «Scheda tecnica», «Domande frequenti», i titoli e il bottone del box,
+   *  «Ti serve anche», «Guarda come si abbina il colore» e la chiusura del colore), in `header.consulenza` e `carrello.continua` («Consulenza gratuita»,
+   *  «Continua a guardare») e in `TESTI_PROVVISORI` («Anteprima: questo prodotto non è in vendita.», «Scegli il colore.» e le altre scelte singole,
+   *  «Ingrandisci la foto», «Foto precedente/successiva», «Avvertenze», «Cosa contiene»). Le frasi del documento senza uso in questa commessa (reso/pagamenti/WhatsApp in fiducia, passo, etichetta e fonte del fornitore, «Vai alla foto n», errore di aggiunta, WhatsApp sul colore, costo di spedizione) sono state tolte da T7: stanno ancora nel documento 3.2. Il contatore della galleria è «n/N» (correzione del Design, 4.3).
+   *  Niente Recensioni (non c'è il dato), niente «Tutti i dettagli» né «Spedizione tracciata» (SPEC §5). */
+  schedaNuova: {
+    anteprimaManca: "Per pubblicarlo manca: {elenco}.",
+    anteprimaFotoPrincipale: "la foto principale",
+    anteprimaAltFoto: "il testo alternativo di {n} foto",
+    anteprimaPrezzo: "il prezzo",
+    anteprimaSpedizione: "il costo di spedizione",
+    anteprimaBottoneSpento: "Anteprima: il bottone è spento.",
+    spedizioneGratuita: "Spedizione: gratuita.",
+    esauritoAria: "{valore}, esaurito",
+    sceltaDue: "Scegli {colore} e {misura}.",
+    sceltaTre: "Scegli prima le opzioni qui sopra.",
+    combinazioneNonEsiste: "Questa combinazione non c'è. Prova con un'altra scelta.",
+    aggiungendo: "Aggiungiamo…",
+    annuncioAggiunto: "{nome} aggiunto al carrello.",
+    strisciaTelefono: "{nome} è nel carrello.",
+    nonPiuDisponibile: "“{nome}” non è più disponibile.",
+    vendutoDa: "Venduto da Hair Genius Labs · studio a Roma",
+    diCosaSiTratta: "Di cosa si tratta",
+    perChi: "Per chi è:",
+    cosaCeDentro: "Cosa c'è dentro",
+    descrizioneCompleta: "Descrizione completa",
+    coloreTestoFotoVideo: "A schermo i colori possono cambiare. Nelle foto e nel video vedi il campione alla luce del giorno, vicino a una base vera.",
+    coloreTestoVideo: "A schermo i colori possono cambiare. Nel video vedi il campione alla luce del giorno, vicino a una base vera.",
+    boxTesto:
+      "Succede. Se una patch pronta non ti basta, c'è un'altra strada: si chiama Invisible Derm Protocol®, un sistema su misura, sottile e naturale. Come funziona e quanto costa lo vediamo insieme, in consulenza.",
+    nonAcquistabileApertura: "Si progetta su di te. Si parte da una consulenza gratuita e online.",
+    nonAcquistabileSotto: "Hair Genius Labs · studio a Roma",
+    correlatoAria: "Aggiungi {nome} al carrello",
+    chiudiIngrandimento: "Chiudi",
+    metaDescrizione: "{testo}. Da uno studio di Roma che applica patch.",
+  },
   carrello: {
     titolo: "Il tuo carrello",
     sottotitolo: "Controlla e vai alla cassa. Non paghi niente finché non lo decidi tu.",
@@ -266,7 +304,6 @@ export const TESTI_PROVVISORI = {
     numero: "Foto {n} di {m}",
     precedente: "Foto precedente",
     successiva: "Foto successiva",
-    chiudi: "Chiudi la foto",
     etichetta: "Foto del prodotto", // nome della galleria per chi usa lo schermo parlato
     carosello: "carosello", // `aria-roledescription` della galleria (con più di una foto)
     diapositiva: "diapositiva", // `aria-roledescription` di ogni foto
@@ -279,7 +316,6 @@ export const TESTI_PROVVISORI = {
     avvertenze: "Avvertenze",
     trascrizione: "Leggi il testo del video", // lo stesso testo già approvato per la landing
     anteprimaStriscia: "Anteprima: questo prodotto non è in vendita.",
-    anteprimaRiquadro: "Mostra cosa è nascosto", // titolo del riquadro ambra (D94)
     // Messaggio accanto alla scelta mancante quando si preme «Aggiungi» (V1-S3). Il documento lo lascia al copywriter («tipo "Scegli il colore."»):
     // provvisorio: il copywriter lo sostituisce QUI. La chiave `scheda.scegli.<opzione>` è quella che dà `messaggioMancante` (T78).
     scegli: {
@@ -290,7 +326,6 @@ export const TESTI_PROVVISORI = {
     },
     // Accanto al bottone d'acquisto (T87b): la variante scelta è esaurita, oppure la scelta fatta non esiste (nessuna variante la ha). Provvisori, per il copywriter.
     sceltaEsaurita: "Questa scelta è esaurita: provane un'altra.",
-    sceltaNonDisponibile: "Questa scelta non è disponibile.",
   },
   carrello: {
     quantita: "Quantità",

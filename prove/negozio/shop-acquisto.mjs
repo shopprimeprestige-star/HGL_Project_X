@@ -69,7 +69,9 @@ async function caricaBanco(radice) {
        export * from "@/shop/cms/vetrina-fiducia";
        export * from "@/shop/cms/vetrina-interazioni";
        export * from "@/landing/testi-shop";
-       export { ATTRIBUTO_BLOCCO } from "@/components/shop/guscio/BarreFisse";`,
+       export { ATTRIBUTO_BLOCCO } from "@/components/shop/guscio/BarreFisse";
+       export { ATTRIBUTO_BOTTONE } from "@/components/shop/guscio/attributo-barra";
+       export * from "@/shop/cms/vetrina-venduto-da";`,
     );
     const FINTI = {
       "@/shop/CartContext": `export const useCart = () => globalThis.__banco.carrello;`,
@@ -210,11 +212,12 @@ export async function prove(mod, { c, gruppo, radice }) {
   const varDi = (p, scelta) => M.varianteScelta(p, scelta);
 
   // ════ 0 · I TESTI NUOVI ═════════════════════════════════════════════════════════════════════════════════════
-  c("i due testi nuovi stanno in `TESTI_PROVVISORI.scheda` (frase della variante esaurita, della scelta che non esiste), non vuoti", [true, true], [
+  const N = T.schedaNuova;
+  c("i due testi stanno in testi-shop.ts: la variante esaurita in `TESTI_PROVVISORI.scheda`, la combinazione che non esiste (E18 C-15) in `schedaNuova`, non vuoti", [true, true], [
     typeof P.scheda.sceltaEsaurita === "string" && P.scheda.sceltaEsaurita.trim() !== "",
-    typeof P.scheda.sceltaNonDisponibile === "string" && P.scheda.sceltaNonDisponibile.trim() !== "",
+    typeof N.combinazioneNonEsiste === "string" && N.combinazioneNonEsiste.trim() !== "",
   ]);
-  c("…senza parole vietate né segnaposto", [[], []], [D.trovaParoleVietate(P.scheda.sceltaEsaurita), D.trovaParoleVietate(P.scheda.sceltaNonDisponibile)]);
+  c("…senza parole vietate né segnaposto", [[], []], [D.trovaParoleVietate(P.scheda.sceltaEsaurita), D.trovaParoleVietate(N.combinazioneNonEsiste)]);
 
   const inAnteprima = { ...copia(alfa), anteprima: { nascosti: [] } };
 
@@ -356,9 +359,19 @@ export async function prove(mod, { c, gruppo, radice }) {
     c("scelta una variante disponibile: il bottone torna acceso e la frase sparisce", [false, null], [g.ris.esaurito, g.ris.frase]);
     g = montaGesto(M, epsilon, {});
     c("prodotto TUTTO esaurito, nulla scelto: `esaurito` vero (SPEC §3.13), niente frase di «scelta»", [true, null], [g.ris.esaurito, g.ris.frase]);
+    c("…epsilon ha UNA sola variante: nessuna scelta da fare (E18 C-15), quindi la variante c'è già e nessun messaggio «provane un'altra» (non ce n'è un'altra)", [varDi(epsilon, { Colore: "Unico" })?.sku, null], [g.ris.variante?.sku, g.ris.mancante]);
     g.ris.selettoreRef.current = radiceFinta(["Colore"]).radice;
     g.agisci(() => g.ris.aggiungi());
     c("…e il gesto non fa niente: né carrello, né evento, né fuoco alla scelta", [0, 0, null], [g.aggiunte.length, g.eventi.length, g.ris.mancante]);
+
+    // ── E18 C-15: una sola variante (anche se il prodotto ha un'opzione): nessuna scelta da fare, un clic basta ──
+    const unica = { ...copia(alfa), varianti: [alfa.varianti[0]] };
+    g = montaGesto(M, unica, {});
+    g.ris.selettoreRef.current = radiceFinta(["Colore"]).radice;
+    g.agisci(() => g.ris.aggiungi());
+    c("una sola variante (con un'opzione): nessun messaggio «Scegli», la sua variante va nel carrello con il suo SKU", [null, 1, alfa.varianti[0].sku], [g.ris.mancante, g.aggiunte.length, g.aggiunte[0]?.[3]?.sku]);
+    c("…e il nome della variante nello `snap` c'è, come per ogni variante con opzioni", alfa.varianti[0].nome, g.aggiunte[0]?.[3]?.snap.varianteNome);
+    for (const p of [alfa, per("patch-prova-beta"), gamma, delta]) c(`nessuna preselezione su ${p.slug} (E18 M-6): nulla scelto = nessuna variante`, [null, 0], [montaGesto(M, p, {}).ris.variante, montaGesto(M, p, {}).aggiunte.length]);
 
     // ── una combinazione che non esiste: nessuno SKU, nessuna aggiunta ──
     const senzaUna = copia(gamma);
@@ -426,15 +439,29 @@ export async function prove(mod, { c, gruppo, radice }) {
   const testo = leggibile(base);
   c("il disegno non è vuoto e non porta «undefined», «null», «NaN» né «[object»", [true, false], [base.length > 200, /undefined|\bnull\b|NaN|\[object/.test(base)]);
   c("un solo H1, con il nome del prodotto", [1, alfa.nome], [conta(base, "<h1"), leggibile((base.match(/<h1[^>]*>([\s\S]*?)<\/h1>/) ?? [])[1] ?? "")]);
+  // misura del collaudo E18 (T11-bersagli): sul telefono il collegamento della categoria sta 4 px sotto la foto (bersaglio 44 px contro bersaglio): almeno 8 px di distanza
+  c("il collegamento della categoria (area 44) sta ad almeno 8 px dalla foto sopra: `mt-2`, non `mt-1`", [true, false], (() => { const l = (base.match(/<a [^>]*>(?:(?!<\/a>)[\s\S])*<\/a>/g) ?? []).find((x) => x.includes(alfa.categorie[0].nome)) ?? ""; return [classi(l).includes("mt-2"), classi(l).includes("mt-1")]; })());
   c("l'eyebrow è il nome della categoria (dal server), PRIMA dell'H1", [true, true], [testo.includes(alfa.categorie[0].nome), base.indexOf(alfa.categorie[0].nome) < base.indexOf("<h1")]);
   c("la riga di presentazione (dal server) sta dopo l'H1", [true, true], [testo.includes(alfa.rigaPresentazione), base.indexOf(alfa.rigaPresentazione) > base.indexOf("</h1>")]);
   c("il prezzo è scritto con «IVA inclusa» (da testi-shop), e il prezzo non è mai «da calcolare»", [true, false], [testo.includes(`${formatta(alfa.prezzoDaCent)} ${T.carrello.ivaInclusa}`.replace(/\s+/g, " ")) || /Da [\d.,]+\s*€ IVA inclusa/.test(testo), /da calcolare/i.test(testo)]);
   const prezzoNodo = (base.match(/<span[^>]*tabular-nums[^>]*>([^<]*)<\/span>/) ?? [])[1] ?? "";
   const h1Classi = classi(tagCon(base, "<h1"));
-  c("il prezzo non è mai il carattere più grande (V1-T9): l'H1 ha un corpo almeno pari al prezzo (text-2xl) e a 1024 px più grande", [true, true], [h1Classi.includes("text-2xl") && h1Classi.includes("lg:text-4xl"), classi(tagCon(base, "tabular-nums")).includes("text-2xl")]);
+  // E18 C-9, V-6: il nome (26/30, dal computer 36/41) è sempre più grande del prezzo (22/28, 26/32)
+  const px = (cl, prefisso = "") => { const m = cl.map((x) => x.match(new RegExp(`^${prefisso}text-\\[(\\d+)px\\]/\\[(\\d+)px\\]$`))).find(Boolean); return m ? [Number(m[1]), Number(m[2])] : null; };
+  const prezzoClassi = classi(tagCon(base, "tabular-nums"));
+  c("il nome è sempre più grande del prezzo (V-6, C-9): nome 26/30 e dal computer 36/41; prezzo 22/28 e 26/32", [[26, 30], [36, 41], [22, 28], [26, 32]], [px(h1Classi), px(h1Classi, "lg:"), px(prezzoClassi), px(prezzoClassi, "lg:")]);
+  c("…il nome resta più grande in ogni schermo, a capo senza tagli (parole lunghe spezzate), peso 700; il prezzo a cifre di larghezza fissa, peso 600", [true, true, true, true, true], [px(h1Classi)?.[0] > px(prezzoClassi)?.[0], px(h1Classi, "lg:")?.[0] > px(prezzoClassi, "lg:")?.[0], h1Classi.includes("break-words") && !h1Classi.some((x) => x.startsWith("line-clamp") || x === "truncate"), h1Classi.includes("font-bold"), prezzoClassi.includes("tabular-nums") && prezzoClassi.includes("font-semibold")]);
+  c("«IVA inclusa» sta sulla stessa riga del prezzo (stesso paragrafo `flex`), 14/20", true, /<p class="[^"]*\bflex\b[^"]*"><span[^>]*tabular-nums[^>]*>[^<]*<\/span><span class="[^"]*\btext-sm\b[^"]*\bleading-5\b[^"]*">IVA inclusa<\/span><\/p>/.test(base));
   const voceSped = vociDi(alfa).find((x) => x.id === "spedizione").testo.replace(/\u00a0/g, " ");
   c("la riga «Spedizione» c'è, con il testo della voce di fiducia (stessa frase: «Spedizione: {costo}, {tempi}.»)", [true, true], [testo.includes(voceSped), voceSped.startsWith("Spedizione: ")]);
   c("…compare UNA sola volta nella scheda (la riga di fiducia non la ripete)", 1, conta(testo, "Spedizione:"));
+  // E18 C-13: a costo zero la scheda dice «Spedizione: gratuita.» (la voce di fiducia di oggi, per carrello e cassa, resta «0,00 €»)
+  const gratis = { stato: "ok", costoCent: 0, confermata: false };
+  const htmlGratis = leggibile((await disegna(alfa, {}, { tariffa: gratis, props: { tariffa: gratis } })).html);
+  c("costo zero (tariffa passata alla scheda): «Spedizione: gratuita.» una volta sola, e nessun «0,00 €»", [1, false], [conta(htmlGratis, N.spedizioneGratuita), /0,00/.test(htmlGratis)]);
+  c("…senza la tariffa (una pagina che non la passa ancora) resta la voce di oggi: nessuna riga persa", true, leggibile((await disegna(alfa, {}, { tariffa: gratis })).html).includes("Spedizione: "));
+  const htmlConCosto = leggibile((await disegna(alfa, {}, { props: { tariffa: D.TARIFFA_OK } })).html);
+  c("con un costo vero e la tariffa passata: la voce di oggi, invariata (costo e tempi confermati), mai «gratuita»", [true, 0], [htmlConCosto.includes(voceSped), conta(htmlConCosto, N.spedizioneGratuita)]);
   const senzaRiga0 = (await disegna(alfa, {}, { props: { blocco: { ...bloccoDi(alfa), rigaSpedizione: false } } })).html;
   c("se il blocco non vuole la riga «Spedizione» non c'è da nessuna parte (nemmeno nella riga di fiducia), anche se la voce esiste", [true, 0], [vociDi(alfa).some((x) => x.id === "spedizione"), conta(leggibile(senzaRiga0), "Spedizione:")]);
   const senzaTariffa = (await disegna(alfa, {}, { tariffa: D.TARIFFA_ASSENTE })).html;
@@ -476,17 +503,26 @@ export async function prove(mod, { c, gruppo, radice }) {
   const bottone = buttonDi(base, T.scheda.aggiungi);
   c("il bottone è «Aggiungi al carrello» (da testi-shop), di tipo button, tutta la larghezza e alto 56 px (`h-14`)", [true, "button", true, true], [!!bottone, attr(`<button${bottone.a}>`, "type"), classi(`<button${bottone.a}>`).includes("w-full"), classi(`<button${bottone.a}>`).includes("h-14")]);
   c("…pieno notte, con l'anello di fuoco `shop-anello`, e NON è spento", [true, true, false], [classi(`<button${bottone.a}>`).includes("bg-[#0A1430]"), classi(`<button${bottone.a}>`).includes("shop-anello"), /\sdisabled/.test(bottone.a)]);
+  c("…angoli da 6 px (`rounded-md`), testo 16/24 (`text-base`)", [true, true], [classi(`<button${bottone.a}>`).includes("rounded-md"), classi(`<button${bottone.a}>`).includes("text-base")]);
+  const iVenduto = base.indexOf(N.vendutoDa);
+  c("«Venduto da Hair Genius Labs · studio a Roma» (testi-shop): una volta, SOTTO il bottone e PRIMA delle altre voci, solo testo (nessuna icona), 14/20 peso 600", [1, true, true, true, 0], [conta(testo, N.vendutoDa), iBtn < iVenduto, iVenduto < iFid, /<p class="[^"]*\btext-sm\b[^"]*\bleading-5\b[^"]*\bfont-semibold\b[^"]*">Venduto da/.test(base), conta(base.slice(base.lastIndexOf("<p", iVenduto), base.indexOf("</p>", iVenduto)), /<svg/g)]);
   const fiducia = base.slice(iFid, base.indexOf("</ul>", iFid));
   const attese = vociDi(alfa).filter((x) => ["reso", "pagamenti", "whatsapp"].includes(x.id)).map((x) => x.testo);
   c("la riga di fiducia ha le voci vere (reso, pagamenti, assistenza), e NON la spedizione (già nella testata)", [attese, false], [attese.filter((t) => leggibile(fiducia).includes(t)), /Spedizione:/.test(fiducia)]);
-  c("senza voci vere la riga di fiducia non si monta (nessun elenco vuoto)", [0, true], [conta((await disegna(alfa, {}, { props: { voci: [] } })).html, '<ul role="list"'), true]);
+  const senzaVoci = (await disegna(alfa, {}, { props: { voci: [] } })).html;
+  c("senza voci vere nessun elenco vuoto, e nessun segnaposto di reso, WhatsApp o pagamenti: resta soltanto «Venduto da…» (M-4)", [0, 1, false], [conta(senzaVoci, '<ul role="list"'), conta(leggibile(senzaVoci), N.vendutoDa), /\{|da confermare|WhatsApp|[Rr]eso|Paghi|Pagamenti/.test(leggibile(senzaVoci))]);
+  const fiduciaSu = await Promise.all([alfa, shampoo, kit].map(async (p) => conta(leggibile((await disegna(p)).html), N.vendutoDa)));
+  c("«Venduto da…» c'è sempre: su patch, cura e kit", [1, 1, 1], fiduciaSu);
   c("con una sola voce di fiducia (la spedizione, già in testata) l'elenco non si monta", 0, conta((await disegna(alfa, {}, { props: { voci: vociDi(alfa).filter((x) => x.id === "spedizione") } })).html, '<ul role="list"'));
 
   // ── il blocco che la barra d'acquisto osserva ──
   const marcato = tagCon(base, "data-barra-nascondi");
   const dentro = marcato ? dentroDiv(base, base.indexOf(marcato)) : "";
-  c("`data-barra-nascondi=\"vista\"` (ATTRIBUTO_BLOCCO di T84a) c'è UNA volta", [1, "vista", JSON.stringify(M.ATTRIBUTO_BLOCCO)], [conta(base, "data-barra-nascondi"), attr(marcato, "data-barra-nascondi"), '{"data-barra-nascondi":"vista"}']);
-  c("…e abbraccia nome, prezzo, scelta e bottone (non la riga di fiducia)", [true, true, true, true, false], [dentro.includes("<h1"), dentro.includes("IVA inclusa"), dentro.includes('role="radiogroup"'), dentro.includes(T.scheda.aggiungi), dentro.includes('<ul role="list"')]);
+  // E18 C-19: la barra segue il BOTTONE (non il blocco): `ATTRIBUTO_BOTTONE` sul solo bottone, e `ATTRIBUTO_BLOCCO` («vista») resta del carrello
+  const bottoneTag = `<button${bottone.a}>`;
+  c("`ATTRIBUTO_BOTTONE` (T1) c'è UNA volta, valore «dentro», ed è sul bottone «Aggiungi al carrello» e basta", [1, "dentro", JSON.stringify(M.ATTRIBUTO_BOTTONE), "dentro"], [conta(base, "data-barra-nascondi"), attr(marcato, "data-barra-nascondi"), '{"data-barra-nascondi":"dentro"}', attr(bottoneTag, "data-barra-nascondi")]);
+  c("…il blocco intero NON ha più il valore «vista» (non è più di BloccoAcquisto: resta al carrello)", [0, true], [conta(base, 'data-barra-nascondi="vista"'), marcato === bottoneTag]);
+  c("…e il marcatore abbraccia il solo bottone (non nome, prezzo, scelta o fiducia)", [false, false, false, true], [dentro.includes("<h1"), dentro.includes("IVA inclusa"), dentro.includes('role="radiogroup"'), dentro.includes(T.scheda.aggiungi)]);
   const radiceBlocco = base.slice(0, base.indexOf(">") + 1);
   c("sul computer il blocco resta in vista: `lg:sticky lg:top-24`, e `lg:self-start` perché in una griglia non si stiri", [true, true, true], ["lg:sticky", "lg:top-24", "lg:self-start"].map((k) => classi(radiceBlocco).includes(k)));
 
@@ -497,13 +533,14 @@ export async function prove(mod, { c, gruppo, radice }) {
   c("…e il bottone è ancora «Aggiungi al carrello» e acceso (mai spento per una scelta mancante)", [true, false, false], [!!bPremuto, /\sdisabled/.test(bPremuto.a), /aria-disabled/.test(bPremuto.a)]);
   c("nel disegno senza scelta nessun bottone ha `disabled`", 0, conta(base, /\sdisabled/g));
   const ripiego = await disegna(alfa, {}, {}, { premuto: true, radiceCon: radiceFinta([]).radice });
-  c("ripiego: la frase «scelta non disponibile» sta accanto al bottone, in una zona `aria-live`", [true, true], [leggibile(ripiego.html).includes(P.scheda.sceltaNonDisponibile), /aria-live="polite"[^>]*>(?:(?!<\/div>)[\s\S])*Questa scelta non è/.test(ripiego.html)]);
+  c("ripiego: la frase «Questa combinazione non c'è. Prova con un'altra scelta.» (E18 C-15) sta accanto al bottone, in una zona `aria-live`", [true, true], [leggibile(ripiego.html).includes(N.combinazioneNonEsiste), /aria-live="polite"[^>]*>(?:(?!<\/div>)[\s\S])*Questa combinazione non c/.test(ripiego.html)]);
 
   // ── esaurito ──
   const esau = (await disegna(gamma, esaurita2())).html;
   const bEsau = buttonDi(esau, T.scheda.esaurito);
   c("variante esaurita scelta: il bottone dice «Esaurito» (testi-shop) ed è spento (`disabled`)", [true, true], [!!bEsau, /\sdisabled/.test(bEsau?.a ?? "")]);
-  c("…non è più il pieno notte (un solo bottone pieno: quello spento è di contorno, testo `ink-muted`)", [false, true, true], [classi(`<button${bEsau.a}>`).includes("bg-[#0A1430]"), classi(`<button${bEsau.a}>`).includes("text-ink-muted"), classi(`<button${bEsau.a}>`).some((x) => x.startsWith("border"))]);
+  c("…non è più il pieno notte (un solo bottone pieno): fondo bianco, testo `#5C646F`, bordo 2 px `#7C8695` (V-17: il vecchio bordo dava 2,6:1)", [false, true, true, true, true], [classi(`<button${bEsau.a}>`).includes("bg-[#0A1430]"), classi(`<button${bEsau.a}>`).includes("bg-white"), classi(`<button${bEsau.a}>`).includes("text-[#5C646F]"), classi(`<button${bEsau.a}>`).includes("border-2"), classi(`<button${bEsau.a}>`).includes("border-[#7C8695]")]);
+  c("…e porta anche lui `ATTRIBUTO_BOTTONE` (la barra segue il bottone in ogni stato)", "dentro", attr(`<button${bEsau.a}>`, "data-barra-nascondi"));
   c("…«Aggiungi al carrello» non c'è più, e la frase accanto dice perché (in `aria-live`)", [false, true, true], [leggibile(esau).includes(T.scheda.aggiungi), leggibile(esau).includes(P.scheda.sceltaEsaurita), /aria-live="polite"[^>]*>(?:(?!<\/div>)[\s\S])*Questa scelta è esaurita/.test(esau)]);
   c("…il bottone resta 56 px", true, classi(`<button${bEsau.a}>`).includes("h-14"));
   c("NON c'è «Avvisami quando torna» (il Modulo 4 non è consegnato)", false, /avvisami/i.test(esau));
@@ -520,7 +557,17 @@ export async function prove(mod, { c, gruppo, radice }) {
   const linkCarrello = tutti(aggiunto.html, "a").find((t) => t.includes('href="/shop/carrello"'));
   c("…«Vai al carrello» è un link a /shop/carrello (non un bottone pieno), con l'area da 44 px", [true, false, true], [!!linkCarrello, classi(linkCarrello ?? "").includes("bg-[#0A1430]"), classi(linkCarrello ?? "").includes("min-h-11")]);
   c("…la striscia sta SOTTO il bottone e prima della riga di fiducia", true, aggiunto.html.indexOf(T.scheda.aggiunto) < aggiunto.html.indexOf(T.scheda.vaiAlCarrello) && aggiunto.html.indexOf(T.scheda.vaiAlCarrello) < aggiunto.html.indexOf('<ul role="list"'));
-  c("…in una regione `role=\"status\"` (annuncio per chi non vede)", true, /role="status"[^>]*>(?:(?!<\/div>)[\s\S])*è nel carrello/.test(aggiunto.html));
+  c("…l'annuncio per chi non vede sta in una regione `role=\"status\"`: «{nome} aggiunto al carrello.» (la striscia non lo ripete: un solo annuncio)", [true, false], [/role="status"[^>]*>(?:(?!<\/div>)[\s\S])*aggiunto al carrello\./.test(aggiunto.html) && leggibile(aggiunto.html).includes(N.annuncioAggiunto.replace("{nome}", alfa.nome)), /role="status"[^>]*>(?:(?!<\/div>)[\s\S])*è nel carrello/.test(aggiunto.html)]);
+  // telefono: bottone di contorno + striscia di solo testo + barra «Vai al carrello»; computer: bottone pieno + striscia bianca con il link (C-16, V-16)
+  const bAggTag = `<button${bAgg.a}>`;
+  c("telefono, dopo l'aggiunta: il bottone in pagina diventa DI CONTORNO sotto 1024 px (`max-lg:`: 2 px notte, fondo bianco, testo notte); dal computer resta pieno", [true, true, true, true], [classi(bAggTag).includes("max-lg:border-2"), classi(bAggTag).includes("max-lg:border-[#0A1430]"), classi(bAggTag).includes("max-lg:bg-white"), classi(bAggTag).includes("bg-[#0A1430]")]);
+  c("…prima dell'aggiunta il bottone NON ha le classi di contorno del telefono (un solo pieno, sempre)", 0, classi(bottoneTag).filter((x) => x.startsWith("max-lg:")).length);
+  const spanTel = aggiunto.html.match(/<span class="lg:hidden">([^<]*)<\/span>/)?.[1];
+  c("la striscia ha DUE versioni che non si ripetono mai a schermo: «{nome} è nel carrello.» sotto 1024 px (solo testo) e «{nome} è nel carrello» col link dal computer", [alfa.nome + " è nel carrello.", true, true], [spanTel?.replace(/&#x27;/g, "'"), /<span class="max-lg:hidden">[^<]*è nel carrello<\/span>/.test(aggiunto.html), classi(linkCarrello ?? "").includes("max-lg:hidden")]);
+  const nomeLungo = "Patch con un nome davvero molto lungo che non sta in una riga";
+  const lungo = (await disegna({ ...copia(alfa), nome: nomeLungo }, { Colore: "Castano" }, {}, { premuto: true })).html;
+  const spanComputer = lungo.match(/<span class="max-lg:hidden">([^<]*)<\/span>/)?.[1] ?? "";
+  c("computer: il nome nella striscia si accorcia a 40 caratteri puntini compresi (`accorciaNome`), il telefono lo dà intero", [true, true, true], [spanComputer.endsWith("… è nel carrello") && spanComputer.replace(" è nel carrello", "").length <= 40, lungo.includes(`${nomeLungo} è nel carrello.`), nomeLungo.startsWith(spanComputer.replace("… è nel carrello", ""))]);
   c("la regione `role=\"status\"` c'è anche PRIMA dell'aggiunta, vuota (una regione nuova non verrebbe letta)", [1, false], [conta(base, 'role="status"'), /role="status"[^>]*>(?:(?!<\/div>)[\s\S])*è nel carrello/.test(base)]);
   const dopoTimer = (() => {
     const o = orologio();
@@ -538,16 +585,31 @@ export async function prove(mod, { c, gruppo, radice }) {
 
   // ── Invisible Derm e anteprima: si mostra la scheda, non si compra ──
   const dermHtml = (await disegna(derm, {}, { props: { blocco: bloccoDi(derm) } })).html;
-  c("Invisible Derm (non acquistabile): c'è la testata (H1, riga) e NIENTE bottone, prezzo, «Spedizione», scelta, fiducia", [1, 0, 0, false, false, 0, 0], [conta(dermHtml, "<h1"), conta(dermHtml, "<button"), conta(dermHtml, 'role="radiogroup"'), /€|IVA/.test(dermHtml), /Spedizione/.test(dermHtml), conta(dermHtml, '<ul role="list"'), conta(dermHtml, "data-barra-nascondi")]);
+  c("Invisible Derm (non acquistabile): c'è la testata (H1) e NIENTE prezzo, «Spedizione», scelta, voci, barra; senza il gestore della consulenza nemmeno il bottone", [1, 0, 0, false, false, 0, 0], [conta(dermHtml, "<h1"), conta(dermHtml, "<button"), conta(dermHtml, 'role="radiogroup"'), /€|IVA/.test(dermHtml), /Spedizione/.test(dermHtml), conta(dermHtml, '<ul role="list"'), conta(dermHtml, "data-barra-nascondi")]);
+  // E18 C-18: apertura «Si progetta su di te…», UNICA azione piena BLU «Consulenza gratuita» che apre la consulenza esistente, sotto «Hair Genius Labs · studio a Roma»
+  let aperta = 0;
+  const dermCon = await disegna(derm, {}, { props: { blocco: bloccoDi(derm), onConsulenza: () => (aperta += 1) } });
+  const bCons = buttonDi(dermCon.html, T.header.consulenza);
+  c("non acquistabile: apertura «Si progetta su di te. …», un solo bottone «Consulenza gratuita», blu pieno (l'unico caso), alto 56, senza `ATTRIBUTO_BOTTONE`", [true, 1, true, true, true, 0], [leggibile(dermCon.html).includes(N.nonAcquistabileApertura), conta(dermCon.html, "<button"), !!bCons && classi(`<button${bCons.a}>`).includes("bg-brand-scuro") && classi(`<button${bCons.a}>`).includes("text-white"), classi(`<button${bCons?.a ?? ""}>`).includes("h-14") && classi(`<button${bCons?.a ?? ""}>`).includes("w-full"), classi(`<button${bCons?.a ?? ""}>`).includes("rounded-md"), conta(dermCon.html, "data-barra-nascondi")]);
+  dermCon.pagina.gestori.find((x) => x.tipo === "button")?.props.onClick({});
+  c("…il clic apre la consulenza esistente (il gestore della pagina, nessun evento qui: `ClickConsulenza` lo emette chi lo passa)", [1, 0], [aperta, dermCon.pagina.eventi.length]);
+  c("…sotto «Hair Genius Labs · studio a Roma» (senza «Venduto da»), dopo il bottone; nessuna cifra, nessuna scelta, nessuna voce", [true, false, true, false, 0], [dermCon.html.indexOf(N.nonAcquistabileSotto) > dermCon.html.indexOf(T.header.consulenza), leggibile(dermCon.html).includes("Venduto da"), leggibile(dermCon.html).includes(N.nonAcquistabileSotto), /\d/.test(leggibile(dermCon.html).replace(derm.nome, "")), conta(dermCon.html, 'role="radiogroup"')]);
+  c("…un solo H1 e la categoria come link «torna indietro» sopra il nome", [1, true], [conta(dermCon.html, "<h1"), dermCon.html.indexOf(derm.categorie[0].nome) < dermCon.html.indexOf("<h1")]);
   const anteprimaHtml = (await disegna(inAnteprima, {}, { props: { blocco: bloccoDi(inAnteprima) } })).html;
   // T97b (D94, nota del capo): in anteprima si toglie SOLO il bottone: il titolare deve poter controllare in bozza campioni, spedizione e fiducia
   c("anteprima: testata, prezzo con IVA, scelta (campioni), riga «Spedizione» e fiducia ci sono come nella scheda vera", [1, true, true, true, true], [conta(anteprimaHtml, "<h1"), /IVA inclusa/.test(anteprimaHtml), conta(anteprimaHtml, 'role="radiogroup"') > 0, leggibile(anteprimaHtml).includes(voceSped), conta(anteprimaHtml, '<ul role="list"') > 0]);
-  c("anteprima: il bottone d'acquisto MANCA (D94: non vende), al suo posto la striscia «anteprima»; niente «Vai al carrello», niente `data-barra-nascondi` (la barra non c'è)", [undefined, true, false, 0], [buttonDi(anteprimaHtml, T.scheda.aggiungi), leggibile(anteprimaHtml).includes(P.scheda.anteprimaStriscia), leggibile(anteprimaHtml).includes(T.scheda.vaiAlCarrello), conta(anteprimaHtml, "data-barra-nascondi")]);
-  c("anteprima: la striscia è UNA sola e sta dopo la scelta (dove sarebbe il bottone)", [1, true], [conta(leggibile(anteprimaHtml), P.scheda.anteprimaStriscia), anteprimaHtml.indexOf(P.scheda.anteprimaStriscia) > anteprimaHtml.lastIndexOf('role="radiogroup"')]);
+  // E18 C-20: in anteprima il bottone c'è, SPENTO e al suo posto («Aggiungi al carrello», `aria-disabled`, nessun gestore), e sotto «Anteprima: il bottone è spento.»
+  const bAnt = buttonDi(anteprimaHtml, T.scheda.aggiungi);
+  const anteprimaPagina = await disegna(inAnteprima, {}, { props: { blocco: bloccoDi(inAnteprima) } });
+  c("anteprima: il bottone «Aggiungi al carrello» c'è, `aria-disabled=\"true\"`, con `ATTRIBUTO_BOTTONE` (anche spento: la barra lo segue), e UNO solo", [true, "true", "dentro", 1], [!!bAnt, attr(`<button${bAnt?.a ?? ""}>`, "aria-disabled"), attr(`<button${bAnt?.a ?? ""}>`, "data-barra-nascondi"), conta(anteprimaHtml, /<button(?![^>]*role="radio")/g)]);
+  c("…è disegnato spento (fondo bianco, testo `#5C646F`, bordo 2 px `#7C8695`) e NON ha `disabled`, né `onClick` né nessun gestore: non può mettere niente nel carrello (N-3)", [false, true, true, 0], [/\sdisabled/.test(bAnt?.a ?? ""), classi(`<button${bAnt?.a ?? ""}>`).includes("border-[#7C8695]"), classi(`<button${bAnt?.a ?? ""}>`).includes("text-[#5C646F]"), anteprimaPagina.pagina.gestori.filter((x) => x.tipo === "button" && x.props.role !== "radio").length]);
+  c("anteprima: niente «Vai al carrello» e niente striscia «nel carrello»", [false, false], [leggibile(anteprimaHtml).includes(T.scheda.vaiAlCarrello), leggibile(anteprimaHtml).includes("è nel carrello")]);
+  c("anteprima: la riga «Anteprima: il bottone è spento.» (testi-shop) è UNA, sta SOTTO il bottone e dopo la scelta (dove sarebbe il bottone)", [1, true, true], [conta(leggibile(anteprimaHtml), N.anteprimaBottoneSpento), anteprimaHtml.indexOf(N.anteprimaBottoneSpento) > anteprimaHtml.indexOf(T.scheda.aggiungi), anteprimaHtml.indexOf(T.scheda.aggiungi) > anteprimaHtml.lastIndexOf('role="radiogroup"')]);
+  c("anteprima: il riquadro ambra «Anteprima: questo prodotto non è in vendita.» NON è più qui (sta in cima alla pagina, lo disegna `RiquadroAnteprima`)", false, leggibile(anteprimaHtml).includes(P.scheda.anteprimaStriscia));
   const anteprimaEsaurita = (await disegna(inAnteprima, { Colore: "Castano" }, { props: { blocco: bloccoDi(inAnteprima) } })).html;
-  c("anteprima con una scelta fatta: il campione scelto si vede (spunta) e ancora nessun bottone d'acquisto", [true, undefined], [/aria-checked="true"/.test(anteprimaEsaurita), buttonDi(anteprimaEsaurita, T.scheda.aggiungi)]);
+  c("anteprima con una scelta fatta: il campione scelto si vede (spunta) e il bottone resta spento", [true, "true"], [/aria-checked="true"/.test(anteprimaEsaurita), attr(`<button${buttonDi(anteprimaEsaurita, T.scheda.aggiungi)?.a ?? ""}>`, "aria-disabled")]);
   const normaleHtml = base;
-  c("fuori anteprima la striscia «anteprima» non c'è mai, e il bottone sì", [false, true], [leggibile(normaleHtml).includes(P.scheda.anteprimaStriscia), !!buttonDi(normaleHtml, T.scheda.aggiungi)]);
+  c("fuori anteprima la riga «il bottone è spento» non c'è mai, e il bottone è acceso (nessun `aria-disabled`)", [false, true, false], [leggibile(normaleHtml).includes(N.anteprimaBottoneSpento), !!buttonDi(normaleHtml, T.scheda.aggiungi), /aria-disabled/.test(normaleHtml)]);
   const shamp = (await disegna(shampoo, { Misura: "250 ml" })).html;
   c("una cura (shampoo, due misure): stessa struttura, senza eyebrow di patch ma con la sua categoria", [true, true], [leggibile(shamp).includes(shampoo.categorie[0].nome), !!buttonDi(shamp, T.scheda.aggiungi)]);
   const dueCategorie = (await disegna({ ...copia(alfa), categorie: [{ slug: "a", nome: "Prima categoria" }, { slug: "b", nome: "Seconda categoria" }] })).html;
@@ -558,8 +620,23 @@ export async function prove(mod, { c, gruppo, radice }) {
   const senzaRiga = (await disegna({ ...copia(alfa), rigaPresentazione: null })).html;
   c("la riga di presentazione mancante non lascia un paragrafo vuoto nella testata (il posto del nome del campione, `data-scelto`, ora sulla riga dell'etichetta, è un'altra cosa)", false, /<p(?![^>]*data-scelto)[^>]*>\s*<\/p>/.test(senzaRiga.slice(0, senzaRiga.indexOf('role="radiogroup"'))));
 
+  // ── E18: un solo bottone pieno in ogni stato (V-8, M-3); WhatsApp solo patch e solo se confermato; una variante = nessun selettore ──
+  const pieniNotte = (html) => [...html.matchAll(/<button\b([^>]*)>/g)].filter((m) => !/role="radio"/.test(m[1]) && classi(`<button${m[1]}>`).includes("bg-[#0A1430]")).length;
+  c("un solo bottone pieno notte (sul computer) in ogni stato: normale, scelta mancante, aggiunto; nessuno quando è spento (esaurito, anteprima)", [1, 1, 1, 0, 0, 0], [base, premuto.html, aggiunto.html, esau, tuttoEsaurito, anteprimaHtml].map(pieniNotte));
+  c("sotto 1024 px dopo l'aggiunta il bottone non è pieno (contorno): il pieno è la barra («Vai al carrello»), quindi uno solo per schermo", [true, false], [classi(bAggTag).includes("max-lg:bg-white") && classi(bAggTag).includes("max-lg:text-[#0A1430]"), classi(bottoneTag).some((x) => x.startsWith("max-lg:bg-"))]);
+  c("il blu pieno c'è SOLO sulla scheda non acquistabile: né sulla patch, né sulla cura, né nel kit, in nessuno stato", [0, 0, 0, 0, 0, 0, 1], [base, premuto.html, aggiunto.html, shamp, esau, anteprimaHtml, dermCon.html].map((h) => conta(h, /bg-brand/g)));
+  const confermati = (p) => disegna(p, {}, { props: { voci: vociDi(p, { cassa: { sicuro: true, metodi: ["Carta"] } }) } });
+  const testoWa = vociDi(alfa).find((x) => x.id === "whatsapp").testo;
+  c("WhatsApp confermato: sulla PATCH due volte (sotto i campioni e nella riga di fiducia), mai un bottone né un link in più; sulla CURA una (solo la fiducia)", [2, 1, 0], [conta(leggibile((await confermati(alfa)).html), testoWa), conta(leggibile((await confermati(shampoo)).html), testoWa), conta((await confermati(alfa)).html, /<a\b[^>]*whatsapp|wa\.me/gi)]);
+  c("…la riga sotto i campioni sta fra i campioni e il bottone, con l'icona (testo, mai bottone)", [true, true], [(() => { const h = base; const i = h.indexOf(testoWa); return i > h.lastIndexOf('role="radio"') && i < h.indexOf(T.scheda.aggiungi); })(), /<svg[^>]*><[^]*?<\/svg>[^<]*<\/p>/.test(base) || /<p class="[^"]*text-\[#5C646F\][^"]*"><svg/.test(base)]);
+  const senzaWa = (await disegna(alfa, {}, { props: { voci: vociDi(alfa, { testi: D.TESTI_CONFERMATI_VUOTI }) } })).html;
+  c("WhatsApp non confermato: non c'è né sotto i campioni né nella fiducia, nessun segnaposto", [0, false], [conta(leggibile(senzaWa), "WhatsApp"), /\{|da confermare/i.test(senzaWa)]);
+  const unicaHtml = (await disegna({ ...copia(alfa), varianti: [alfa.varianti[0]] })).html;
+  c("una sola variante: nessun selettore (nessun gruppo, nessun radio, nessun «Scegli»), il bottone c'è e il prezzo è quello della variante", [0, 0, true, true], [conta(unicaHtml, 'role="radiogroup"'), conta(unicaHtml, 'role="radio"'), !!buttonDi(unicaHtml, T.scheda.aggiungi), leggibile(unicaHtml).includes(formatta(alfa.varianti[0].prezzoCent))]);
+  c("nessuna preselezione sulle patch disegnate: nessun radio `aria-checked=\"true\"` con nulla scelto", 0, conta(base, /aria-checked="true"/g) + conta((await disegna(gamma)).html, /aria-checked="true"/g));
+
   // ── nessuna parola vietata, nessun segnaposto, nessun indirizzo ──
-  const tuttiHtml = [base, esau, aggiunto.html, premuto.html, dermHtml, anteprimaHtml, senzaTariffa, tuttoEsaurito, shamp].join("\n");
+  const tuttiHtml = [base, esau, aggiunto.html, premuto.html, dermHtml, dermCon.html, anteprimaHtml, senzaTariffa, tuttoEsaurito, shamp, htmlGratis, unicaHtml].join("\n");
   c("nessuna parola vietata né segnaposto né indirizzo dello studio nel disegno, in nessuno stato", [[], false], [D.trovaParoleVietate(leggibile(tuttiHtml)), /\{\{|da confermare|Scipioni/i.test(tuttiHtml)]);
   c("nessuna stella, nessun barrato, nessuna scarsità («ultimi pezzi», «solo 3»)", false, /ultim[io] pezz|solo \d+|stell|line-through|<del|<s>/i.test(leggibile(tuttiHtml)) || /line-through|<del|<s>/.test(tuttiHtml));
   c("nessuna ombra, nessuna sfocatura, nessun gradiente nel disegno (colori e bordi, non effetti)", false, /shadow-|backdrop-|blur-|bg-gradient|animate-/.test(tuttiHtml));
@@ -567,7 +644,9 @@ export async function prove(mod, { c, gruppo, radice }) {
 
   // ════ 3 · IL SORGENTE ════════════════════════════════════════════════════════════════════════════════════
   c("riusa la logica già provata: `statoBottone`, `varianteScelta`, `messaggioMancante` (T78), `statoAggiunta`, `DURATA_AGGIUNTO_MS` (T105), `eventoAggiungi` (T79)", [true, true, true, true, true, true], ["statoBottone", "varianteScelta", "messaggioMancante", "statoAggiunta", "DURATA_AGGIUNTO_MS", "eventoAggiungi"].map((n) => new RegExp(`\\b${n}\\b`).test(src)));
-  c("…e i componenti già fatti: `SelettoreVariante`, `fuocoSullaScelta` (T87a), `BloccoFiducia` (T85), `ATTRIBUTO_BLOCCO` (T84a), `badgeProntaConsegna` (T76)", [true, true, true, true, true], ["SelettoreVariante", "fuocoSullaScelta", "BloccoFiducia", "ATTRIBUTO_BLOCCO", "badgeProntaConsegna"].map((n) => new RegExp(`\\b${n}\\b`).test(src)));
+  c("…e i componenti già fatti: `SelettoreVariante`, `fuocoSullaScelta` (T87a), `FiduciaScheda` (E18 T4), `ATTRIBUTO_BOTTONE` (E18 T1), `badgeProntaConsegna` (T76)", [true, true, true, true, true], ["SelettoreVariante", "fuocoSullaScelta", "FiduciaScheda", "ATTRIBUTO_BOTTONE", "badgeProntaConsegna"].map((n) => new RegExp(`\\b${n}\\b`).test(src)));
+  const senzaCommentiSrc = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  c("home e carrello restano com'erano (N-8): BloccoAcquisto NON usa più `ATTRIBUTO_BLOCCO`, `BloccoFiducia` né `vociFiducia`/`montaBlocco` per scrivere", [false, false, false], [/ATTRIBUTO_BLOCCO/.test(senzaCommentiSrc), /BloccoFiducia/.test(senzaCommentiSrc), /vociFiducia|montaBlocco/.test(senzaCommentiSrc)]);
   c("`useCart().add` è l'unico modo di mettere nel carrello (e `useCart` non serve a leggere righe o prezzi)", [true, false], [/\badd\(/.test(src), /\b(lines|subtotal)\b/.test(src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, ""))]);
   c("nessuna lettura di `localStorage` né di righe alterabili: il prezzo viene dal prodotto", false, /localStorage|sessionStorage/.test(src));
   c("nessuna frase scritta nel componente: niente «Aggiungi al carrello», «Aggiunto», «Esaurito», «IVA inclusa», «Vai al carrello» fra virgolette", [false, false, false, false, false], ["Aggiungi al carrello", "Aggiunto", "Esaurito", "IVA inclusa", "Vai al carrello"].map((f) => new RegExp(`["'\`]\\s*${f}`).test(src)));

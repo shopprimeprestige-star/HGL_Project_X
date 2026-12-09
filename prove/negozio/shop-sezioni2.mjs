@@ -1,6 +1,7 @@
 /** ── VETRINA V1 · T88b · SEZIONI DELLA SCHEDA, SECONDA PARTE (23/11/2026) ──────────────────────────────────────────
- *  `SezioniScheda2.tsx`: domande frequenti, box «Non è il prodotto giusto per te?», «Ti serve anche», «Cosa contiene» del kit.
- *  Criteri V1-S5, V1-T8, V1-T5. Il componente non è montato in nessuna rotta (lo monta T97b).
+ *  `SezioniScheda2.tsx`: domande frequenti, «Descrizione completa», box «Non è il prodotto giusto per te?», «Ti serve anche», «Cosa contiene» del kit.
+ *  E18 T6a (SPEC C-22, C-23, C-24, C-25, C-29): FAQ e descrizione come accordion (riga da 56, freccia, contenuto chiuso nel disegno), «Di cosa si tratta»
+ *  (`DiCosaSiTratta.tsx`). Criteri V1-S5, V1-T8, V1-T5. Il componente non è montato in nessuna rotta (lo monta T97b).
  *  Due parti:
  *   1. `correlato` di `pubblico.ts` porta anche `sku`, `prezziDiversi`, `aggiungibile` (decisione del capo progetto dopo T85): uguali a ciò che dice
  *      `cardDaPubblico` del prodotto collegato (la regola è UNA sola, non copiata), le quattro chiavi di prima invariate, nessun ciclo che rompa
@@ -32,6 +33,7 @@ const conta = (html, re) => (html.match(re) ?? []).length;
 export async function prove(mod, { c, gruppo, radice }) {
   await correlatoArricchito(mod, { c, gruppo, radice });
   await componente(mod, { c, gruppo, radice });
+  await diCosaSiTratta(mod, { c, gruppo, radice });
 }
 
 /* ═════════════════════════ 1 · `correlato` di pubblico.ts ═════════════════════════ */
@@ -145,23 +147,45 @@ async function componente(mod, { c, gruppo, radice }) {
     return { prodotto: p, blocchi: KS.bloccheScheda(p, { tariffa: { stato: "ok" } }) };
   };
   const alfa = (cambi = {}) => scheda("patch-prova-alfa", { correlato: correlatoDa(mod, "balsamo-prova"), ...cambi });
+  const h2Senza = (await disegna(alfa({ descrizioneLunga: null }))).html;
 
-  // ── ordine: FAQ, poi il box, poi «Ti serve anche» ──
+  // ── ordine: FAQ, «Descrizione completa», poi il box, poi «Ti serve anche» (C-21, C-29) ──
   const { html: h } = await disegna(alfa());
   const t = leggibile(h);
-  c("una patch con tutto: titoli nell'ordine «Domande frequenti» → box → «Ti serve anche»", [true, true], [t.indexOf("Domande frequenti") < t.indexOf("[box"), t.indexOf("[box") < t.indexOf("Ti serve anche")]);
-  c("i tre titoli sono H2 (uno solo ciascuno); il box è disegnato con `variante=\"chiara\"` e il nome del prodotto", [2, 1, 1, "[box variante=chiara prodotto=Patch di prova Alfa]"], [conta(h, /<h2\b/g), conta(t, /Domande frequenti/g), conta(t, /Ti serve anche/g), t.match(/\[box[^\]]*\]/)?.[0]]);
+  c("una patch con tutto: titoli nell'ordine «Domande frequenti» → «Descrizione completa» → box → «Ti serve anche»", [true, true, true], [t.indexOf("Domande frequenti") < t.indexOf("Descrizione completa"), t.indexOf("Descrizione completa") < t.indexOf("[box"), t.indexOf("[box") < t.indexOf("Ti serve anche")]);
+  c("i titoli sono H2 (uno solo ciascuno: FAQ, descrizione, «Ti serve anche»); il box è disegnato con `variante=\"chiara\"` e il nome del prodotto", [3, 1, 1, 1, "[box variante=chiara prodotto=Patch di prova Alfa]"], [conta(h, /<h2\b/g), conta(t, /Domande frequenti/g), conta(t, /Descrizione completa/g), conta(t, /Ti serve anche/g), t.match(/\[box[^\]]*\]/)?.[0]]);
+  c("senza la descrizione completa l'ordine resta FAQ → box → «Ti serve anche» (nessun titolo vuoto)", [false, true], (() => { const x = leggibile(h2Senza); return [/Descrizione completa/.test(x), x.indexOf("Domande frequenti") < x.indexOf("[box") && x.indexOf("[box") < x.indexOf("Ti serve anche")]; })());
 
   // ── FAQ ──
-  c("FAQ: ogni domanda è un H3 con un bottone da accordion (aria-expanded=false di partenza), le risposte non sono nel disegno chiuso", [2, 2, false], [conta(h, /<h3\b/g), conta(h, /<button\b[^>]*aria-expanded="false"/g), /Risposta di prova uno/.test(h)]);
+  const sezioneFaq = (html) => html.slice(html.indexOf("<section"), html.indexOf("</section>"));
+  const faqHtml = sezioneFaq(h);
+  c("FAQ: ogni domanda è un H3 con un bottone da accordion; la PRIMA parte aperta (aria-expanded=true), le altre chiuse (C-23, V-21)", [2, 2, 1, 1], [conta(faqHtml, /<h3\b/g), conta(faqHtml, /<h3\b[^>]*>\s*<button\b/g), conta(faqHtml, /aria-expanded="true"/g), conta(faqHtml, /aria-expanded="false"/g)]);
+  c("FAQ: il contenuto chiuso resta nel disegno (`hidden`), il pannello aperto no; ogni bottone punta al suo pannello", [true, true, 1, 2], (() => {
+    const pannelli = [...faqHtml.matchAll(/<div id="([^"]+)"( hidden="")?[^>]*>/g)];
+    const ids = [...faqHtml.matchAll(/aria-controls="([^"]+)"/g)].map((m) => m[1]);
+    return [/Risposta di prova uno/.test(h) && /Risposta di prova due/.test(h), ids.every((id) => pannelli.some((p) => p[1] === id)), pannelli.filter((p) => p[2]).length, pannelli.length];
+  })());
   c("FAQ: le domande sono quelle del prodotto, nell'ordine", true, t.indexOf("Domanda di prova uno?") < t.indexOf("Domanda di prova due?") && t.indexOf("Domanda di prova uno?") > 0);
-  c("FAQ: righe da 56 px o più (riempimento 16 + 16 e numero da 28 = 60)", true, /<button\b(?=[^>]*\bpy-4\b)[^>]*>[\s\S]*?\bh-7\b/.test(h));
-  c("FAQ: allineata a sinistra, sotto il titolo (non centrata); il blu del marchio scende di un gradino sul fondo chiaro", [true, true], [/\[&amp;&gt;div\]:mx-0/.test(h), /\[--brand:var\(--brand-su-chiaro\)\]/.test(h)]);
+  c("FAQ: righe da 56 px (`min-h-14`), titolo 18/600, freccia 20 px che gira in 200 ms e sta ferma con movimento ridotto (C-23)", [2, true, true, true], [conta(faqHtml, /<button\b[^>]*\bmin-h-14\b/g), /<h3 class="[^"]*\btext-lg font-semibold\b/.test(faqHtml), /<svg[^>]*\bh-5 w-5\b[^>]*\btransition-transform duration-200 motion-reduce:transition-none\b/.test(faqHtml), /rotate-180/.test(faqHtml.slice(faqHtml.indexOf("Domanda di prova uno?"), faqHtml.indexOf("Domanda di prova due?")))]);
+  c("FAQ: il filo sottile sopra ogni riga e sotto l'ultima", [true, true], [conta(faqHtml, /class="border-t border-\[#0A1430\]\/15"/g) === 2, /class="border-b border-\[#0A1430\]\/15"/.test(faqHtml)]);
   const sporche = alfa({ faq: [{ d: "Buona domanda?", r: "Buona risposta." }, { d: `Con segnaposto ${SEGNAPOSTO}?`, r: "Risposta." }, { d: "Domanda?", r: `Risposta ${IN_ATTESA}.` }, { d: "  ", r: "x" }, { d: "Senza risposta?", r: "" }] });
   const hSporche = (await disegna(sporche)).html;
   c("FAQ: le righe con segnaposto, in attesa del titolare, vuote o senza risposta non si disegnano", [1, true, false], [conta(hSporche, /<h3\b/g), hSporche.includes("Buona domanda?"), NON_PRONTO.test(hSporche) || /Senza risposta/.test(hSporche)]);
   const hSenzaFaq = (await disegna(alfa({ faq: [] }))).html;
   c("FAQ vuote: niente titolo e niente sezione (il blocco non c'è)", [false, true], [/Domande frequenti/.test(hSenzaFaq), /\[box/.test(hSenzaFaq)]);
+  c("FAQ con una sola domanda: è la prima, quindi aperta", [1, 0], [conta(sezioneFaq(hSporche), /aria-expanded="true"/g), conta(sezioneFaq(hSporche), /aria-expanded="false"/g)]);
+
+  // ── «Descrizione completa» (C-25): chiusa, il testo resta nel disegno ──
+  const descr = h.slice(h.indexOf("Descrizione completa") - 400, h.indexOf("[box"));
+  c("«Descrizione completa»: un H2 con un solo bottone, chiusa (aria-expanded=false), con il testo nel disegno ma `hidden`", [true, 1, true], [/<h2\b[^>]*>\s*<button\b[^>]*aria-expanded="false"[^>]*>\s*<span>Descrizione completa<\/span>/.test(descr), conta(descr, /hidden=""/g), /hidden=""[^>]*>[^<]*Descrizione lunga di prova per Patch di prova Alfa\./.test(descr)]);
+  c("«Descrizione completa»: stessa riga delle FAQ (56 px, filo sopra e sotto, freccia)", [true, true, true], [/\bmin-h-14\b/.test(descr), /border-t border-\[#0A1430\]\/15/.test(descr) && /border-b border-\[#0A1430\]\/15/.test(descr), /<svg[^>]*\bh-5 w-5\b/.test(descr)]);
+  const htmlBlocco = async (b) => (await disegna({ prodotto: alfa().prodotto, blocchi: [b] })).html.trim();
+  c("«Descrizione completa»: un blocco passato a mano con testo vuoto o non pronto non disegna niente", ["", "", ""], [await htmlBlocco({ id: "descrizioneCompleta", testo: "" }), await htmlBlocco({ id: "descrizioneCompleta", testo: `Testo ${SEGNAPOSTO}` }), await htmlBlocco({ id: "descrizioneCompleta", testo: IN_ATTESA })]);
+  const hKit0 = (await disegna(scheda("kit-prova"))).html, hCura0 = (await disegna(scheda("shampoo-prova"))).html;
+  c("kit e cura: la descrizione completa c'è, chiusa, e non c'è mai il box", [true, true, false, false], [/Descrizione completa/.test(hKit0), /Descrizione completa/.test(hCura0), /\[box/.test(hKit0), /\[box/.test(hCura0)]);
+  // a pezzi: la pagina può dare un blocco alla volta (le sezioni di `SezioniScheda1` stanno in mezzo)
+  const soloFaq = (await disegna({ prodotto: alfa().prodotto, blocchi: alfa().blocchi.filter((b) => b.id === "faq") })).html;
+  c("un blocco alla volta: con il solo blocco `faq` si disegna solo la FAQ (niente descrizione, box, «Ti serve anche»)", [true, false, false, false], [/Domande frequenti/.test(soloFaq), /Descrizione completa/.test(soloFaq), /\[box/.test(soloFaq), /Ti serve anche/.test(soloFaq)]);
   // il blocco c'è ma tutte le righe sono sporche: niente titolo sopra il vuoto
   const hTutteSporche = (await disegna({ ...alfa(), prodotto: { ...alfa().prodotto, faq: [{ d: `${SEGNAPOSTO}?`, r: "a" }] } })).html;
   c("FAQ: se dopo la pulizia non resta nulla, nemmeno il titolo", false, /Domande frequenti/.test(hTutteSporche));
@@ -203,13 +227,13 @@ async function componente(mod, { c, gruppo, radice }) {
   c("nessun blocco, o un valore sbagliato al posto dell'elenco: niente, senza lanciare", ["", "", ""], [(await disegna({ prodotto: alfa().prodotto, blocchi: [] })).html.trim(), (await disegna({ prodotto: alfa().prodotto, blocchi: null })).html.trim(), (await disegna({ prodotto: alfa().prodotto, blocchi: [null, {}, { id: 5 }] })).html.trim()]);
 
   // ── sotto la piega: `content-visibility:auto` su FAQ, box, «Ti serve anche» ──
-  c("FAQ, box e «Ti serve anche» stanno ognuno in un contenitore con `content-visibility:auto`, una misura di riserva e 4 px di respiro per l'anello del fuoco", [3, 3], [conta(h, /\[content-visibility:auto\][^"]*\[contain-intrinsic-size:auto_\d+px\]/g), conta(h, /class="[^"]*-m-1 p-1 \[content-visibility:auto\]/g)]);
+  c("FAQ, descrizione completa, box e «Ti serve anche» stanno ognuno in un contenitore con `content-visibility:auto`, una misura di riserva e 4 px di respiro per l'anello del fuoco", [4, 4], [conta(h, /\[content-visibility:auto\][^"]*\[contain-intrinsic-size:auto_\d+px\]/g), conta(h, /class="[^"]*-m-1 p-1 \[content-visibility:auto\]/g)]);
 
   // ── ogni `aria-labelledby` punta a un `id` che esiste nel disegno ──
   const senzaBersaglio = (html) => [...html.matchAll(/aria-labelledby="([^"]+)"/g)].map((m) => m[1]).filter((id) => !html.includes(`id="${id}"`));
   const hVuote = [h, hKit, hShampoo, hBoxVero];
   c("ogni `aria-labelledby` ha il suo `id` (FAQ, box, «Ti serve anche»), e ce n'è almeno uno per sezione", [[], [], [], [], true], [...hVuote.map(senzaBersaglio), conta(hBoxVero, /aria-labelledby=/g) === 3]);
-  c("fuoco da tastiera sui bottoni delle FAQ: anello azzurro 2 px con scarto 2 (come `shop-anello`), senza toccare `FaqAccordion`", true, /\[&amp;_button:focus-visible\]:outline-2/.test(h) && /outline-offset-2/.test(h) && /outline-\[#006CC4\]/.test(h));
+  c("fuoco da tastiera sui bottoni delle righe: anello azzurro 2 px con scarto 2 (come `shop-anello`), nelle FAQ e nella descrizione", [true, true], [/<button\b[^>]*\bfocus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-\[#006CC4\]/.test(faqHtml), conta(h, /<button\b[^>]*\bfocus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-\[#006CC4\]/g) === 3]);
 
   // ── nessuna recensione, nessuna stella, niente di vietato ──
   const tutto = h + hKit + hShampoo + hBoxVero;
@@ -230,9 +254,39 @@ async function componente(mod, { c, gruppo, radice }) {
   visita(sf);
   c("nessun testo scritto a mano nei tag né in alt/aria-label/title: tutto viene da `testi-shop.ts`", [], testi);
   c("sorgente: nessun AddToCart, nessun carrello, nessun `emettiEvento` (lo fa la card di T85)", false, /AddToCart|useCart|emettiEvento|CartContext/.test(sorgente));
-  c("sorgente: usa `TiServeAnche` (T85), `FaqAccordion` con `voci`, `BoxProdottoGiusto` con `variante=\"chiara\"`; nessuna card disegnata a mano", [true, true, true, false], [/from "@\/components\/shop\/TiServeAnche"/.test(sorgente), /<FaqAccordion voci=/.test(sorgente), /variante="chiara"/.test(sorgente), /CardProdotto|<img\b/.test(sorgente)]);
+  c("sorgente: usa `TiServeAnche` (T85), le righe da accordion di qui, `BoxProdottoGiusto` con `variante=\"chiara\"`; nessuna card disegnata a mano, niente `FaqAccordion` della landing", [true, true, true, false, false], [/from "@\/components\/shop\/TiServeAnche"/.test(sorgente), /<RigaAccordion\b/.test(sorgente), /variante="chiara"/.test(sorgente), /CardProdotto|<img\b/.test(sorgente), /FaqAccordion/.test(sorgente.replace(/\/\*[\s\S]*?\*\//g, ""))]);
   c("sorgente: nessuna parola vietata, nessun segnaposto e nessuna formula «in attesa» (nemmeno nei commenti)", [[], false], [trovaParoleVietate(senzaJsx(sorgente)), NON_PRONTO.test(senzaJsx(sorgente))]);
   c("sorgente: nessun rosso del marchio, nessuna sfocatura, nessun bottone pieno", false, /#FF3B3B|destructive|backdrop|\bbg-(brand|\[#0A1430\])\b(?!\/)/.test(sorgente));
   const montato = readdirSync(join(radice, "src/routes")).filter((f) => /\.tsx?$/.test(f) && /SezioniScheda2/.test(readFileSync(join(radice, "src/routes", f), "utf8")));
   c("non è montato in nessuna rotta né nell'albero delle rotte (lo monta T97b)", [[], false], [montato, /SezioniScheda2/.test(readFileSync(join(radice, "src/routeTree.gen.ts"), "utf8"))]);
+}
+
+/* ═════════════════════════ 3 · «Di cosa si tratta» ═════════════════════════ */
+
+async function diCosaSiTratta(mod, { c, gruppo, radice }) {
+  gruppo("E18 · T6a · «DI COSA SI TRATTA» (C-24, V-19, V-33) (09/12/2026)");
+  const FILE = join(radice, "src/components/shop/scheda/DiCosaSiTratta.tsx");
+  const disegna = (props) => rendiComponente(radice, FILE, "DiCosaSiTratta", props).then((r) => r.html);
+  const h = await disegna({ resto: "Il resto della descrizione.", perChi: "Chi cerca una soluzione semplice." });
+  const t = leggibile(h);
+  c("titolo «Di cosa si tratta» (un H2, la sezione ne porta il nome), poi il resto, poi «Per chi è: …»", [1, true, true], [conta(h, /<h2\b[^>]*>Di cosa si tratta<\/h2>/g), /aria-labelledby="([^"]+)"[\s\S]*id="\1"/.test(h), t.indexOf("Di cosa si tratta") < t.indexOf("Il resto della descrizione.") && t.indexOf("Il resto della descrizione.") < t.indexOf("Per chi è: Chi cerca")]);
+  c("«Per chi è:» in grassetto e la riga del CMS subito dopo", true, /<strong[^>]*>Per chi è:<\/strong> Chi cerca una soluzione semplice\./.test(h));
+  c("solo il resto: niente «Per chi è»", [true, false], [/Solo il resto\./.test(await disegna({ resto: "Solo il resto." })), /Per chi è/.test(await disegna({ resto: "Solo il resto." }))]);
+  c("solo «Per chi è»: titolo e riga, nessun paragrafo vuoto", [true, 1], await (async () => { const x = await disegna({ perChi: "Chi ha poco tempo." }); return [/Di cosa si tratta/.test(x) && /Chi ha poco tempo/.test(x), conta(x, /<p\b/g)]; })());
+  const vuoti = [{}, { resto: "  ", perChi: "" }, { resto: null, perChi: null }, { resto: IN_ATTESA, perChi: SEGNAPOSTO }, { resto: `Testo ${SEGNAPOSTO}` }, { perChi: `Per ${IN_ATTESA}` }];
+  c("niente resto e niente «per chi è» (vuoti, spazi, null, undefined, in attesa, segnaposto): non si monta, nemmeno il titolo", vuoti.map(() => ""), await Promise.all(vuoti.map(async (p) => (await disegna(p)).trim())));
+  c("un solo dei due non pronto: resta l'altro", [true, false], await (async () => { const x = await disegna({ resto: "Il resto buono.", perChi: IN_ATTESA }); return [/Il resto buono/.test(x), /Per chi è/.test(x)]; })());
+  c("a capo nel testo del CMS: si vedono (`whitespace-pre-line`)", true, /whitespace-pre-line/.test(await disegna({ resto: "Riga uno.\nRiga due." })));
+  c("nessuna parola vietata, nessun segnaposto, nessun tracciamento nel disegno e nel sorgente", [[], false, false], (() => { const src = readFileSync(FILE, "utf8"); return [trovaParoleVietate(h + senzaJsx(src)), NON_PRONTO.test(senzaJsx(h + src)), /fbq|ttq|gtag|emettiEvento/.test(src)]; })());
+  const sorgente = readFileSync(FILE, "utf8");
+  const ts = requireQui("typescript");
+  const sf = ts.createSourceFile("DiCosaSiTratta.tsx", sorgente, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const testi = [];
+  const visita = (n) => {
+    if (n.kind === ts.SyntaxKind.JsxText && /[A-Za-zÀ-ÿ]{2,}/.test(n.getText())) testi.push(`testo «${n.getText().trim()}»`);
+    if (n.kind === ts.SyntaxKind.JsxAttribute && ["aria-label", "alt", "title", "placeholder"].includes(n.name.getText()) && n.initializer?.kind === ts.SyntaxKind.StringLiteral && /[A-Za-zÀ-ÿ]{2,}/.test(n.initializer.text)) testi.push(`${n.name.getText()} «${n.initializer.text}»`);
+    ts.forEachChild(n, visita);
+  };
+  visita(sf);
+  c("nessun testo scritto a mano: titolo e «Per chi è:» vengono da `testi-shop.ts`", [[], true], [testi, /TESTI_SHOP\.schedaNuova/.test(sorgente)]);
 }

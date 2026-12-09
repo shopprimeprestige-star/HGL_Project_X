@@ -197,7 +197,8 @@ export async function prove(mod, { c, gruppo, radice }) {
   const prev = (await catalogoDi().schedaEsito(slugBozza, chiaveBozza)).prodotto;
   const hPrev = (await pagina(slugBozza, cmsDi(prev, true))).html;
   //  E17: una scheda con `anteprima` (chiave riconosciuta) è SEMPRE la pagina nuova, anche con il contesto assente o `codice`: il riquadro d'anteprima, non più l'avviso ambra di oggi.
-  c("ANTEPRIMA, marchio reso: riquadro d'anteprima e i motivi dei nascosti; acquisto spento; nessuna stella", [true, true, 0, false, false], [hPrev.includes("data-riquadro-anteprima"), prev.anteprima.nascosti.every((n) => hPrev.includes(n.motivo)) && prev.anteprima.nascosti.length > 0, spenti(hPrev), hPrev.includes("Aggiungi al carrello"), /lucide-star/.test(hPrev)]);
+  // prima → dopo (E18 T7, C-20): «acquisto spento = nessun bottone «Aggiungi al carrello»» → «il bottone c'è, SPENTO (`aria-disabled`, mai `disabled`) e sotto «Anteprima: il bottone è spento.»», perché il titolare giudica anche il bottone ma niente si compra
+  c("ANTEPRIMA, marchio reso: riquadro d'anteprima e i motivi dei nascosti; bottone spento (aria-disabled, nessun gestore) con la sua riga; nessuna stella", [true, true, 0, true, true, false], [hPrev.includes("data-riquadro-anteprima"), prev.anteprima.nascosti.every((n) => hPrev.includes(n.motivo)) && prev.anteprima.nascosti.length > 0, spenti(hPrev), /<button[^>]*aria-disabled="true"[^>]*>Aggiungi al carrello<\/button>/.test(hPrev), hPrev.includes("Anteprima: il bottone è spento."), /lucide-star/.test(hPrev)]);
 
   const idn = (await catalogoDi("cms", { modifica: (t) => { t.shop_prodotti.find((p) => p.sku === "PROVA-001").nome = "Invisible Derm Protocol"; t.shop_prodotti.find((p) => p.sku === "PROVA-001").slug = "invisible-derm-protocol"; } }).schedaEsito("invisible-derm-protocol")).prodotto;
   const hId = (await pagina("invisible-derm-protocol", cmsDi(idn))).html;
@@ -228,7 +229,8 @@ export async function prove(mod, { c, gruppo, radice }) {
   c("rotta, `head` di un guasto (nessun `loaderData`, `match.status` «error»): niente di tutto questo", {}, route.head({ match: { status: "error" } }));
   // la `head` e il `loader` della rotta vera
   const hd = route.head({ loaderData: cmsDi(base) });
-  c("rotta, `head` con il CMS: titolo, canonical e UN tag JSON-LD; con `codice` nessuna intestazione nuova", [1, "Prodotto di prova | Hair Genius", {}], [hd.scripts.length, hd.meta[0].title, route.head({ loaderData: { scheda: { tipo: "codice" }, anteprima: false } })]);
+  // prima → dopo (E18 T7, C-32): senza titolo del CRM il titolo era «{nome} | Hair Genius», ora «{nome} | Hair Genius Shop»
+  c("rotta, `head` con il CMS: titolo, canonical e UN tag JSON-LD; con `codice` nessuna intestazione nuova", [1, "Prodotto di prova | Hair Genius Shop", {}], [hd.scripts.length, hd.meta[0].title, route.head({ loaderData: { scheda: { tipo: "codice" }, anteprima: false } })]);
   c("rotta, `head` in anteprima: `noindex` e nessun JSON-LD", [true, 0], (() => { const x = route.head({ loaderData: cmsDi(prev, true) }); return [Boolean(meta(x, "name", "robots")), x.scripts.length]; })());
   c("rotta, anteprima: `Cache-Control: private, no-store` sulla pagina; altrimenti niente di speciale", [{ "Cache-Control": "private, no-store" }, {}], [route.headers({ loaderData: cmsDi(prev, true) }), route.headers({ loaderData: cmsDi(base) })]);
   c("rotta, scheda in GUASTO (il loader ha lanciato: `match.status` «error», nessun `loaderData`): `Cache-Control: no-store`", [{ "Cache-Control": "no-store" }, { "Cache-Control": "no-store" }], [route.headers({ match: { status: "error" } }), route.headers({ match: { status: "error" }, loaderData: undefined })]);
