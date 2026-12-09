@@ -76,8 +76,9 @@ export const Route = createFileRoute("/shop/prodotto/$slug")({
     return { scheda, anteprima: Boolean(scheda.prodotto.anteprima), tariffa, testi, cassa };
   },
   //  Mentre carica, lo scheletro della scheda (E18 C-16): dopo i 300 ms dello shop, non prima.
+  //  Solo con `cms`: i suoi stili vivono sotto `[data-shop-v1]`; nel guscio vecchio (shop chiuso) sarebbe invisibile.
   pendingMs: RITARDO_SCHELETRO_MS,
-  pendingComponent: ScheletroScheda,
+  pendingComponent: ScheletroSeCms,
   // con il catalogo `codice` la testata resta quella di `shop.tsx`; con il CMS: titolo, descrizione, immagine, canonical e JSON-LD (non in anteprima).
   // I testi di titolo e descrizione sono quelli di C-32 (`metaDellaScheda`): vince il CRM, altrimenti «{nome} | Hair Genius Shop» e la riga di presentazione.
   head: ({ loaderData, match }) => {
@@ -129,6 +130,10 @@ function ErroreTemporaneo() {
 
 //  Con `cms` (V1) 404 e 500 sono quelli del guscio nuovo: dicono al guscio il loro stato, così sotto non compare la barra della consulenza.
 //  Con `codice` (o se il contesto manca) restano quelli di oggi.
+function ScheletroSeCms() {
+  return Route.useRouteContext().modalita === "cms" ? <ScheletroScheda /> : null;
+}
+
 function NonTrovataScheda() {
   return Route.useRouteContext().modalita === "cms" ? <NonTrovataShop /> : <NonTrovato />;
 }
